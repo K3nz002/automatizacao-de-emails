@@ -1,0 +1,2266 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Politize — Automação de E-mails</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#FF6B35">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #16213E;
+    --ink-deep: #0F1830;
+    --ink-soft: #1F2B4D;
+    --ink-edge: #34426B;
+    --paper: #F2F4F8;
+    --sheet: #FFFFFF;
+    --line: #D9DEE8;
+    --muted: #5A6682;
+    --slate: #8B95AB;
+    --orange: #FF6B35;
+    --orange-hover: #E8551F;
+    --green: #17795E;
+    --green-bg: #DDF1EA;
+    --red: #B42342;
+    --red-bg: #FBE3E8;
+    --yellow: #B87700;
+    --yellow-bg: #FFF4D9;
+    --display: "Familjen Grotesk", "Segoe UI", system-ui, sans-serif;
+    --text: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+    --cw: 30px;
+    --ch: 21px;
+    --shadow-sm: 0 1px 3px rgba(15,24,48,0.08);
+    --shadow-md: 0 8px 24px rgba(15,24,48,0.12);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 15px/1.5 var(--text);
+    font-variant-numeric: tabular-nums;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .panel :focus-visible { outline-color: var(--orange); }
+
+  /* ---------- Barra Superior (App Bar) ---------- */
+  .top {
+    background: var(--sheet);
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 50;
+    box-shadow: var(--shadow-sm);
+  }
+  .top-inner {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    max-width: 1280px; margin: 0 auto; padding: 12px 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-logo {
+    width: 34px; height: 34px; border-radius: 9px; background: var(--orange);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 6px rgba(255,107,53,0.35);
+  }
+  .brand-title { display: flex; flex-direction: column; }
+  .brand-name { font: 700 19px/1.1 var(--display); letter-spacing: -0.01em; color: var(--ink); }
+  .brand-sec { color: var(--muted); font-size: 12px; font-weight: 500; }
+  
+  .top-actions { display: flex; align-items: center; gap: 12px; }
+  
+  /* Status Pill */
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    background: var(--paper); border: 1px solid var(--line); color: var(--muted);
+    transition: all .2s;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--slate);
+  }
+  .status-pill.online { background: var(--green-bg); border-color: rgba(23,121,94,.25); color: var(--green); }
+  .status-pill.online .status-dot { background: var(--green); box-shadow: 0 0 0 3px rgba(23,121,94,.2); }
+  .status-pill.demo { background: var(--yellow-bg); border-color: rgba(184,119,0,.25); color: var(--yellow); }
+  .status-pill.demo .status-dot { background: var(--yellow); }
+  .status-pill.offline { background: var(--red-bg); border-color: rgba(180,35,66,.25); color: var(--red); }
+  .status-pill.offline .status-dot { background: var(--red); }
+
+  .btn-diag {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink);
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all .2s;
+  }
+  .btn-diag:hover { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  /* Banner de Alerta / Demonstração */
+  .app-banner {
+    background: #FFF3EB; border-bottom: 1px solid #FFD3BD; color: #8A2E0B;
+    font-size: 13.5px; padding: 10px 24px; text-align: center;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .app-banner b { font-weight: 600; }
+  .app-banner code { font-family: ui-monospace, Menlo, Consolas, monospace; background: rgba(255,255,255,.7); padding: 2px 6px; border-radius: 4px; }
+
+  /* ---------- Layout Principal ---------- */
+  .layout {
+    max-width: 1280px; margin: 0 auto; padding: 28px 24px 72px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 380px;
+    grid-template-areas: "hero panel" "list panel";
+    column-gap: 36px; row-gap: 32px; align-items: start;
+    flex: 1; width: 100%;
+  }
+  .hero { grid-area: hero; }
+  .panel { grid-area: panel; position: sticky; top: 76px; }
+  .list { grid-area: list; }
+
+  /* ---------- Hero & Mosaico ---------- */
+  .hero h1 {
+    font: 700 clamp(28px, 4vw, 42px)/1.1 var(--display);
+    letter-spacing: -0.025em; margin: 0 0 8px; max-width: 24ch; text-wrap: balance;
+  }
+  .sub { color: var(--muted); font-size: 15.5px; margin: 0 0 24px; max-width: 65ch; }
+
+  .waffle-container {
+    background: var(--sheet); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px; margin-bottom: 20px; box-shadow: var(--shadow-sm);
+  }
+  .waffle-header {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+    font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px;
+  }
+  .waffle { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cell {
+    --flap: #C2C9D8; --fill: transparent; --edge: var(--slate);
+    width: var(--cw); height: var(--ch); flex: none;
+    border-radius: 4px; border: 1.5px solid var(--edge); background-color: var(--fill);
+    background-image:
+      linear-gradient(to bottom right, transparent calc(50% - .75px), var(--flap) calc(50% - .75px), var(--flap) calc(50% + .75px), transparent calc(50% + .75px)),
+      linear-gradient(to bottom left,  transparent calc(50% - .75px), var(--flap) calc(50% - .75px), var(--flap) calc(50% + .75px), transparent calc(50% + .75px));
+    background-size: 50% 58%, 50% 58%;
+    background-position: left top, right top;
+    background-repeat: no-repeat;
+    cursor: pointer;
+    transition: transform .15s, background-color .2s, border-color .2s;
+  }
+  .cell:hover { --edge: var(--ink); transform: translateY(-2px); }
+  .cell.is-sent    { --fill: var(--green); --edge: var(--green); --flap: rgba(255,255,255,.85); }
+  .cell.is-error   { --fill: var(--red);   --edge: var(--red);   --flap: rgba(255,255,255,.85); }
+  .cell.is-sending { --fill: var(--orange); --edge: var(--orange); --flap: rgba(22,33,62,.6); animation: ring 1s ease-in-out infinite; }
+  .cell.is-sim     { --edge: var(--green); --flap: var(--green); }
+  .waffle.reveal .cell { animation: pop .4s cubic-bezier(.2,.8,.3,1) both; animation-delay: calc(var(--i) * 6ms); }
+  @keyframes pop  { from { opacity: 0; transform: scale(.5); } }
+  @keyframes ring { 50% { box-shadow: 0 0 0 4px rgba(255,107,53,.35); } }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--sheet); border: 1px solid var(--line); border-radius: 999px;
+    padding: 6px 14px 6px 10px; cursor: pointer; font-weight: 500; font-size: 13.5px;
+    transition: all .2s;
+  }
+  .chip:hover { border-color: var(--ink); }
+  .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .chip .sw { --cw: 16px; --ch: 11px; border-radius: 3px; pointer-events: none; }
+  .chip .n { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .chip[aria-pressed="true"] .n { color: #B9C3DD; }
+
+  /* ---------- Painel de Controle (Lateral) ---------- */
+  .panel {
+    background: var(--ink); color: #fff; border-radius: 18px; padding: 24px;
+    box-shadow: var(--shadow-md);
+  }
+  .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .panel h2 { font: 700 22px/1.2 var(--display); letter-spacing: -0.01em; margin: 0; }
+  .panel-badge { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.1); color: #B9C3DD; }
+  
+  .panel h3 { font: 600 14px/1.2 var(--display); margin: 24px 0 10px; color: #C8D0E4; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* Segmented Mode Control */
+  .mode { border: 0; padding: 0; margin: 0 0 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--ink-deep); border-radius: 10px; padding: 4px; }
+  .mode label { position: relative; }
+  .mode input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+  .mode span { display: block; text-align: center; padding: 8px 10px; border-radius: 7px; font-weight: 600; color: #B9C3DD; font-size: 14px; transition: all .2s; }
+  .mode input:checked + span { background: #fff; color: var(--ink); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+  
+  .hint { color: #A8B4D4; font-size: 13.5px; margin: 0 0 16px; min-height: 40px; line-height: 1.4; }
+  
+  .field { display: block; margin-bottom: 14px; }
+  .field > span { display: block; font-size: 13.5px; color: #C8D0E4; margin-bottom: 6px; font-weight: 500; }
+  .field input, .field textarea, .field select {
+    width: 100%; background: var(--ink-soft); border: 1px solid var(--ink-edge); color: #fff;
+    border-radius: 8px; padding: 10px 12px; font-size: 14px; transition: border-color .2s;
+  }
+  .field input:focus, .field textarea:focus { border-color: var(--orange); outline: none; }
+  .estimate { font-size: 13px; color: #A8B4D4; margin: 4px 0 18px; min-height: 38px; line-height: 1.4; }
+
+  /* Botões de Ação */
+  .btn {
+    border: 1px solid transparent; border-radius: 10px; padding: 11px 16px; font-weight: 600; cursor: pointer;
+    background: #fff; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: all .2s;
+  }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.run { width: 100%; font-size: 15.5px; padding: 13px 18px; }
+  .btn.run.real { background: var(--orange); color: #fff; }
+  .btn.run.real:not(:disabled):hover { background: var(--orange-hover); }
+  .btn.ghost { background: transparent; border-color: var(--ink-edge); color: #fff; width: 100%; margin-top: 8px; }
+  .btn.ghost:hover { background: var(--ink-soft); }
+
+  .progress { margin-top: 16px; }
+  .bar { height: 7px; background: var(--ink-soft); border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--orange); transition: width .25s ease-out; }
+  .progress p { margin: 8px 0 0; font-size: 13px; color: #C8D0E4; display: flex; justify-content: space-between; }
+
+  /* Log de Execução */
+  .log-wrap { position: relative; }
+  .log-actions { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 6px; }
+  .btn-log-action { background: none; border: 0; color: #A8B4D4; font-size: 12px; cursor: pointer; text-decoration: underline; padding: 2px 4px; }
+  .btn-log-action:hover { color: #fff; }
+  .log {
+    list-style: none; margin: 0; padding: 10px 12px; background: var(--ink-deep); border-radius: 10px;
+    height: 190px; overflow: auto; font: 400 12px/1.55 ui-monospace, Menlo, Consolas, monospace;
+    border: 1px solid rgba(255,255,255,0.05);
+  }
+  .log li { display: grid; grid-template-columns: 60px 1fr; gap: 8px; color: #C8D0E4; padding-block: 1px; }
+  .log li time { color: #6F7CA3; }
+  .log li span { overflow-wrap: anywhere; }
+  .log .l-ok span { color: #7FD6B6; }
+  .log .l-err span { color: #FF8FA6; }
+  .log .l-warn span { color: #FFC07A; }
+  .log .empty { display: block; color: #8592B5; font-family: var(--text); font-size: 13px; }
+
+  /* ---------- Lista e Abas ---------- */
+  .list { background: var(--sheet); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); }
+  .tabs { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); background: #FAFBFD; overflow-x: auto; }
+  .tab {
+    background: none; border: 0; padding: 16px 14px 14px; font-weight: 600; color: var(--muted); cursor: pointer;
+    border-bottom: 3px solid transparent; margin-bottom: -1px; font-size: 14.5px; display: inline-flex; align-items: center; gap: 6px;
+    white-space: nowrap; transition: color .2s;
+  }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--orange); }
+  .tab:hover { color: var(--ink); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 16px 20px; }
+  .search { flex: 1 1 240px; position: relative; }
+  .search input {
+    width: 100%; border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 9px 12px 9px 34px;
+    font-size: 14px;
+  }
+  .search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--slate); pointer-events: none; }
+  .search input:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 2px rgba(22,33,62,.15); }
+  .link {
+    background: none; border: 0; padding: 6px 4px; color: var(--ink); font-weight: 600; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--slate); font-size: 14px;
+  }
+  .link:disabled { opacity: .4; cursor: not-allowed; }
+
+  .table-wrap { overflow-x: auto; position: relative; }
+  table { width: 100%; border-collapse: collapse; min-width: 680px; }
+  th { text-align: left; font-weight: 600; font-size: 13px; color: var(--muted); padding: 10px 20px; background: var(--paper); border-block: 1px solid var(--line); }
+  td { padding: 12px 20px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.nm { font-weight: 600; color: var(--ink); }
+  td.em { color: var(--muted); }
+  td.dt { color: var(--muted); white-space: nowrap; font-size: 13.5px; }
+  td.ac { text-align: right; white-space: nowrap; }
+  .st { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 600; }
+  .st-enviado  { background: var(--green-bg); color: var(--green); }
+  .st-pendente { background: var(--paper); color: var(--muted); }
+  .st-erro     { background: var(--red-bg); color: var(--red); }
+  .st-enviando { background: #FFE2D6; color: #8A2E0B; }
+  .simtag { margin-left: 6px; font-size: 12px; color: var(--green); font-weight: 600; }
+  .errmsg { display: block; color: var(--red); font-size: 12px; margin-top: 2px; max-width: 30ch; }
+  .empty-row td { text-align: center; padding: 48px 20px; color: var(--muted); }
+  .empty-row p { margin: 0 0 10px; font-size: 15px; }
+
+  .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; color: var(--muted); font-size: 13.5px; background: #FAFBFD; border-top: 1px solid var(--line); }
+  .pager div { display: flex; gap: 14px; }
+
+  /* ---------- Aba Adicionar E-mail ---------- */
+  .add-container { padding: 32px 24px; max-width: 580px; margin: 0 auto; }
+  .add-card {
+    background: var(--sheet); border: 1px solid var(--line); border-radius: 16px;
+    padding: 28px; box-shadow: var(--shadow-sm);
+  }
+  .add-card h3 { font: 700 22px/1.2 var(--display); margin: 0 0 8px; color: var(--ink); }
+  .add-card p { color: var(--muted); font-size: 14.5px; margin: 0 0 24px; line-height: 1.5; }
+  
+  .form-field { margin-bottom: 18px; }
+  .form-field label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; color: var(--ink); }
+  .form-field input {
+    width: 100%; border: 1.5px solid var(--line); background: var(--paper); border-radius: 10px;
+    padding: 11px 14px; font-size: 15px; transition: border-color .2s;
+  }
+  .form-field input:focus { border-color: var(--orange); outline: none; background: #fff; }
+  .form-field small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 5px; }
+
+  .dest-hint {
+    background: #F0F4FA; border: 1px solid #D5E0F2; border-radius: 10px; padding: 12px 14px;
+    font-size: 13.5px; color: var(--ink); margin-bottom: 24px; display: flex; align-items: center; gap: 8px;
+  }
+  .btn-submit-add {
+    background: var(--orange); color: #fff; font-size: 15.5px; font-weight: 700; width: 100%;
+    padding: 13px; border-radius: 10px; border: 0; cursor: pointer; transition: background .2s;
+  }
+  .btn-submit-add:hover { background: var(--orange-hover); }
+
+  /* ---------- Aba Editor de Mensagem & Display ---------- */
+  .template-editor-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 700px;
+  }
+  .editor-sidebar {
+    padding: 24px; border-right: 1px solid var(--line); background: #FAFBFD; overflow-y: auto; max-height: 780px;
+  }
+  .editor-preview {
+    padding: 24px 20px; background: #E3E7EF; display: flex; flex-direction: column; align-items: center;
+  }
+  .editor-section-title {
+    font: 700 16px/1.2 var(--display); color: var(--ink); margin: 20px 0 12px;
+    display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px;
+  }
+  .editor-section-title:first-of-type { margin-top: 0; }
+  
+  .editor-field { margin-bottom: 16px; }
+  .editor-field label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 5px; }
+  .editor-field input, .editor-field textarea {
+    width: 100%; border: 1.5px solid var(--line); background: #fff; border-radius: 8px;
+    padding: 9px 12px; font-size: 14px; transition: border-color .2s;
+  }
+  .editor-field textarea { resize: vertical; min-height: 80px; line-height: 1.45; }
+  .editor-field input:focus, .editor-field textarea:focus { border-color: var(--orange); outline: none; }
+  .editor-field small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+  .editor-actions {
+    display: flex; gap: 10px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line);
+  }
+  .btn-save-tpl {
+    background: var(--orange); color: #fff; border: 0; border-radius: 8px; padding: 11px 18px;
+    font-weight: 700; cursor: pointer; flex: 2; transition: background .2s;
+  }
+  .btn-save-tpl:hover { background: var(--orange-hover); }
+  .btn-reset-tpl {
+    background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 8px;
+    padding: 11px 14px; font-weight: 600; cursor: pointer; flex: 1; transition: all .2s;
+  }
+  .btn-reset-tpl:hover { background: var(--paper); color: var(--ink); }
+
+  /* ---------- Prévia Oficial ---------- */
+  .preview-bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .preview-bar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .preview-bar label span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+  .preview-bar select { border: 1px solid var(--line); background: var(--paper); border-radius: 9px; padding: 8px 12px; min-width: 240px; font-size: 14px; }
+  .seg2 { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg2 button { background: var(--sheet); border: 0; padding: 8px 14px; cursor: pointer; font-weight: 500; font-size: 13px; }
+  .seg2 button + button { border-left: 1px solid var(--line); }
+  .seg2 button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .frame-stage { background: #E3E7EF; padding: 24px 16px; display: flex; justify-content: center; min-height: 580px; width: 100%; }
+  .frame-stage iframe { border: 0; background: #FFFFFF; height: 680px; max-width: 100%; border-radius: 8px; box-shadow: 0 2px 8px rgba(22,33,62,.15); transition: width .2s; }
+  .note { color: var(--muted); font-size: 13.5px; padding: 12px 20px; margin: 0; background: #FAFBFD; border-top: 1px solid var(--line); }
+
+  /* ---------- Diálogos e Modais ---------- */
+  dialog {
+    border: 0; border-radius: 18px; padding: 26px; max-width: 480px; width: calc(100% - 32px);
+    color: var(--ink); box-shadow: 0 16px 40px rgba(15,24,48,0.25);
+  }
+  dialog::backdrop { background: rgba(15,24,48,.65); backdrop-filter: blur(2px); }
+  dialog h2 { font: 700 22px/1.2 var(--display); margin: 0 0 10px; }
+  dialog p { color: var(--muted); margin: 0 0 20px; font-size: 14.5px; line-height: 1.5; }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 10px; }
+  .dlg-actions .btn { border-color: var(--line); }
+  .dlg-actions .btn.real { background: var(--orange); border-color: var(--orange); color: #fff; }
+
+  /* Modal de Diagnóstico */
+  .diag-list { list-style: none; padding: 0; margin: 0 0 24px; display: flex; flex-direction: column; gap: 10px; }
+  .diag-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+    font-size: 13.5px;
+  }
+  .diag-label { font-weight: 600; color: var(--ink); }
+  .diag-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .diag-badge {
+    padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;
+  }
+  .diag-badge.ok { background: var(--green-bg); color: var(--green); }
+  .diag-badge.warn { background: var(--yellow-bg); color: var(--yellow); }
+  .diag-badge.err { background: var(--red-bg); color: var(--red); }
+
+  /* Toast Notifications */
+  .toast-container {
+    position: fixed; bottom: 24px; right: 24px; z-index: 100;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast {
+    background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2); font-size: 14px; font-weight: 500;
+    display: flex; align-items: center; gap: 10px; pointer-events: auto;
+    animation: toast-in .25s ease-out;
+  }
+  .toast.toast-ok { border-left: 4px solid var(--green); }
+  .toast.toast-err { border-left: 4px solid var(--red); }
+  .toast.toast-warn { border-left: 4px solid var(--orange); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+
+  /* ---------- Responsivo ---------- */
+  /* Botão da Planilha Google Sheets */
+  .btn-sheet {
+    background: #DDF1EA; border: 1.5px solid #17795E; color: #17795E;
+    border-radius: 8px; padding: 6px 14px; font-size: 13px; font-weight: 700;
+    text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+    transition: all .2s; cursor: pointer;
+  }
+  .btn-sheet:hover { background: #17795E; color: #ffffff; }
+
+  /* Badge de Descadastrado e Empresa */
+  .st-descadastrado { background: #FEE2E2; color: #991B1B; border: 1px solid rgba(153,27,27,0.2); }
+  td.emp { color: var(--ink); font-weight: 500; }
+  td.emp small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* Construtor de Layout Drag-and-Drop */
+  .builder-container {
+    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    min-height: 750px;
+  }
+  .builder-editor {
+    padding: 24px; border-right: 1px solid var(--line); background: #FAFBFD;
+    max-height: 850px; overflow-y: auto;
+  }
+  .builder-preview-stage {
+    padding: 24px 20px; background: #E3E7EF; display: flex; flex-direction: column; align-items: center;
+  }
+  .builder-topbar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--line);
+  }
+  .palette-label {
+    font-size: 12.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;
+  }
+  .palette {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px;
+    background: #ffffff; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+  }
+  .btn-palette {
+    background: #FAFBFD; border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--ink);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all .15s;
+  }
+  .btn-palette:hover { background: #FFF3EB; border-color: var(--orange); color: var(--orange); transform: translateY(-1px); }
+
+  .canvas-header-desc {
+    font-size: 13.5px; color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .canvas-wrap {
+    display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; min-height: 150px;
+  }
+  .block-item {
+    background: #ffffff; border: 1.5px solid var(--line); border-radius: 12px;
+    padding: 12px 16px; box-shadow: var(--shadow-sm); transition: border-color .15s, box-shadow .15s, transform .15s;
+    user-select: none; position: relative;
+  }
+  .block-item:hover { border-color: var(--ink); box-shadow: 0 4px 12px rgba(15,24,48,0.08); }
+  .block-item.dragging { opacity: 0.35; border-color: var(--orange); background: #FFF9F6; transform: scale(0.98); }
+  .block-item.drag-over-top { border-top: 3px solid var(--orange) !important; }
+  .block-item.drag-over-bottom { border-bottom: 3px solid var(--orange) !important; }
+
+  .block-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: grab;
+  }
+  .block-head:active { cursor: grabbing; }
+  .block-title-grp { display: flex; align-items: center; gap: 10px; }
+  .block-handle { color: var(--slate); font-size: 18px; line-height: 1; cursor: grab; padding: 2px 4px; }
+  .block-icon { font-size: 16px; }
+  .block-name { font-weight: 700; font-size: 14px; color: var(--ink); }
+  .block-type-badge { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: var(--paper); color: var(--muted); text-transform: uppercase; }
+
+  .block-actions { display: flex; align-items: center; gap: 4px; }
+  .btn-blk {
+    background: transparent; border: 1px solid var(--line); border-radius: 6px;
+    padding: 4px 8px; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--muted);
+    transition: all .15s;
+  }
+  .btn-blk:hover { background: var(--paper); color: var(--ink); border-color: var(--ink); }
+  .btn-blk.del:hover { background: var(--red-bg); color: var(--red); border-color: var(--red); }
+  .btn-blk.edit[aria-expanded="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .block-body {
+    margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .block-body[hidden] { display: none; }
+  .blk-field label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; color: var(--ink); }
+  .blk-field input, .blk-field textarea, .blk-field select {
+    width: 100%; border: 1.5px solid var(--line); border-radius: 7px; padding: 8px 10px; font-size: 13.5px;
+    background: #fff; box-sizing: border-box; font-family: inherit;
+  }
+  .blk-field textarea { resize: vertical; min-height: 60px; line-height: 1.45; }
+  .blk-field input:focus, .blk-field textarea:focus { outline: none; border-color: var(--orange); }
+  .blk-field small { font-size: 11.5px; color: var(--muted); margin-top: 3px; display: block; }
+
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hero" "panel" "list"; row-gap: 28px; }
+    .panel { position: static; }
+    .template-editor-grid, .builder-container { grid-template-columns: 1fr; }
+    .editor-sidebar, .builder-editor { border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+  @media (max-width: 560px) {
+    :root { --cw: 22px; --ch: 16px; }
+    .waffle { gap: 4px; }
+    .top-inner, .layout { padding-inline: 16px; }
+    .brand-sec { display: none; }
+    .toolbar, .pager, .preview-bar { padding-inline: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+          <polyline points="22,6 12,13 2,6"/>
+        </svg>
+      </div>
+      <div class="brand-title">
+        <span class="brand-name">Politize</span>
+        <span class="brand-sec">Mailer Desktop App</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="btn-sheet" id="openSheetTopBtn" target="_blank" rel="noopener noreferrer" style="display:none;" title="Abrir Planilha no Google Sheets">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        Planilha Google Sheets
+      </a>
+      <div class="status-pill" id="statusPill" title="Verificando backend...">
+        <span class="status-dot"></span>
+        <span id="statusLabel">Conectando...</span>
+      </div>
+      <button class="btn-diag" id="diagBtn" type="button" title="Diagnóstico dos Serviços">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        Sistema
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="app-banner" id="bannerAlert" hidden>
+  <span id="bannerText"></span>
+</div>
+
+<main class="layout">
+
+  <!-- Coluna Principal: Hero + Tabela -->
+  <section class="hero" aria-labelledby="headline">
+    <h1 id="headline">Carregando destinatários…</h1>
+    <p class="sub" id="subline"></p>
+    
+    <div class="waffle-container">
+      <div class="waffle-header">
+        <span>Mapa de Disparos</span>
+        <span id="waffleStats">0 destinatários</span>
+      </div>
+      <div class="waffle reveal" id="waffle" role="img" aria-label="Carregando"></div>
+    </div>
+
+    <div class="legend" id="legend" role="group" aria-label="Filtrar destinatários por status"></div>
+  </section>
+
+  <!-- Painel de Execução (Lateral) -->
+  <aside class="panel" aria-labelledby="panelTitle">
+    <div class="panel-header">
+      <h2 id="panelTitle">Disparo</h2>
+      <span class="panel-badge" id="modeBadge">Teste</span>
+    </div>
+
+    <fieldset class="mode">
+      <legend class="sr">Modo de envio</legend>
+      <label><input type="radio" name="mode" value="teste" checked><span>Simulação</span></label>
+      <label><input type="radio" name="mode" value="real"><span>Envio Real</span></label>
+    </fieldset>
+    <p class="hint" id="modeHint"></p>
+
+    <label class="field">
+      <span>Assunto do E-mail</span>
+      <input type="text" id="subject" autocomplete="off" maxlength="998">
+    </label>
+    
+    <label class="field">
+      <span>Intervalo entre envios (segundos)</span>
+      <input type="number" id="interval" min="0" step="0.5" value="1" inputmode="decimal">
+    </label>
+    <p class="estimate" id="estimate"></p>
+
+    <button class="btn run" id="runBtn" type="button"></button>
+    <button class="btn ghost" id="stopBtn" type="button" hidden>Interromper Execução</button>
+
+    <div class="progress" id="progress" hidden>
+      <div class="bar"><i id="barFill"></i></div>
+      <p><span id="progressText" aria-live="polite"></span><span id="progressPct">0%</span></p>
+    </div>
+
+    <div class="log-wrap">
+      <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:20px;">
+        <h3>Registro de Execução</h3>
+        <div class="log-actions">
+          <button class="btn-log-action" id="copyLogsBtn" type="button">Copiar</button>
+          <button class="btn-log-action" id="clearLogsBtn" type="button">Limpar</button>
+        </div>
+      </div>
+      <ol class="log" id="log" aria-label="Registro da execução"></ol>
+    </div>
+  </aside>
+
+  <!-- Abas do Aplicativo -->
+  <section class="list" aria-label="Navegação do aplicativo">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tabBtnRecipients" aria-controls="tabRecipients" aria-selected="true" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Destinatários
+      </button>
+      <button class="tab" role="tab" id="tabBtnAdd" aria-controls="tabAdd" aria-selected="false" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+        Adicionar E-mail
+      </button>
+      <button class="tab" role="tab" id="tabBtnBuilder" aria-controls="tabBuilder" aria-selected="false" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Construtor de Layout
+      </button>
+      <button class="tab" role="tab" id="tabBtnTemplate" aria-controls="tabTemplate" aria-selected="false" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        Mensagem & Display
+      </button>
+      <button class="tab" role="tab" id="tabBtnPreview" aria-controls="tabPreview" aria-selected="false" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        Prévia Oficial
+      </button>
+    </div>
+
+    <!-- PAINEL 1: Destinatários -->
+    <div id="tabRecipients" role="tabpanel" aria-labelledby="tabBtnRecipients">
+      <div class="toolbar">
+        <label class="search">
+          <span class="sr">Buscar por nome ou e-mail</span>
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="search" placeholder="Buscar por nome, e-mail ou empresa..." autocomplete="off">
+        </label>
+        <a class="btn-sheet" id="openSheetToolbarBtn" target="_blank" rel="noopener noreferrer" style="display:none;" title="Abrir Planilha de Destinatários">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          Abrir Planilha Google Sheets ↗
+        </a>
+        <button class="link" id="refreshBtn" type="button">Sincronizar Planilha</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Nome</th>
+              <th scope="col">E-mail</th>
+              <th scope="col">Empresa / Escola</th>
+              <th scope="col">Status</th>
+              <th scope="col">Data de Envio</th>
+              <th scope="col" style="text-align:right;"><span class="sr">Ações</span></th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="pager"></div>
+    </div>
+
+    <!-- PAINEL 2: Adicionar 1 E-mail -->
+    <div id="tabAdd" role="tabpanel" aria-labelledby="tabBtnAdd" hidden>
+      <div class="add-container">
+        <div class="add-card">
+          <h3>Adicionar Novo Destinatário</h3>
+          <p>Cadastre um novo educador ou escola com nome e e-mail da empresa para entrar imediatamente na lista de disparos.</p>
+          
+          <form id="addForm">
+            <div class="form-field">
+              <label for="addName">Nome Completo do Destinatário</label>
+              <input type="text" id="addName" placeholder="Ex: Prof. Marcos Souza" required autocomplete="off">
+              <small>Utilizado para personalizar a saudação "Olá, {Nome}!" no e-mail.</small>
+            </div>
+
+            <div class="form-field">
+              <label for="addEmail">Endereço de E-mail de Envio</label>
+              <input type="email" id="addEmail" placeholder="Ex: marcos.souza@escola.edu.br" required autocomplete="off">
+              <small>Endereço de e-mail verificado onde a mensagem será entregue.</small>
+            </div>
+
+            <div class="form-field">
+              <label for="addEmpresa">Nome da Empresa ou Escola</label>
+              <input type="text" id="addEmpresa" placeholder="Ex: Escola Estadual Darcy Ribeiro" autocomplete="off">
+              <small>Nome da organização ou escola (disponível na tag {{empresa}}).</small>
+            </div>
+
+            <div class="form-field">
+              <label for="addEmailEmpresa">E-mail da Empresa / Institucional</label>
+              <input type="email" id="addEmailEmpresa" placeholder="Ex: contato@escola-darcy.sp.gov.br" autocomplete="off">
+              <small>E-mail corporativo da empresa ou secretaria da instituição.</small>
+            </div>
+
+            <div class="dest-hint">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span id="addDestNotice">Sincronização com o Google Sheets ativa na próxima linha disponível.</span>
+            </div>
+
+            <button type="submit" class="btn-submit-add" id="addSubmitBtn">
+              + Inserir na Lista de Disparos
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAINEL CONSTRUTOR DE LAYOUT (DRAG AND DROP) -->
+    <div id="tabBuilder" role="tabpanel" aria-labelledby="tabBtnBuilder" hidden>
+      <div class="builder-container">
+        <!-- Coluna de Blocos e Montagem -->
+        <div class="builder-editor">
+          <div class="builder-topbar">
+            <div>
+              <h3 style="margin:0 0 4px;font-size:20px;font-family:var(--display);color:var(--ink);">Construtor Visual de Layout</h3>
+              <p style="margin:0;font-size:13.5px;color:var(--muted);">Arraste os blocos para reorganizar a ordem das seções do e-mail. Adicione novos blocos e personalize os textos.</p>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn run real" id="saveLayoutBtn" type="button" style="padding:9px 18px;font-size:14px;border-radius:8px;">💾 Salvar Layout</button>
+              <button class="btn-diag" id="resetLayoutBtn" type="button" style="padding:9px 14px;font-size:13px;">↺ Restaurar Padrão</button>
+            </div>
+          </div>
+
+          <!-- Paleta de Inserção de Blocos -->
+          <div class="palette-label">+ Inserir Novo Bloco no Layout:</div>
+          <div class="palette">
+            <button class="btn-palette" type="button" data-add-type="header">🏷️ Cabeçalho</button>
+            <button class="btn-palette" type="button" data-add-type="hero">🌟 Banner Hero</button>
+            <button class="btn-palette" type="button" data-add-type="text">📝 Texto</button>
+            <button class="btn-palette" type="button" data-add-type="cards">🗂️ Cards Benefícios</button>
+            <button class="btn-palette" type="button" data-add-type="highlight">💡 Destaque</button>
+            <button class="btn-palette" type="button" data-add-type="cta">📢 Chamada (CTA)</button>
+            <button class="btn-palette" type="button" data-add-type="button">🔘 Botão</button>
+            <button class="btn-palette" type="button" data-add-type="divider">➖ Divisor</button>
+            <button class="btn-palette" type="button" data-add-type="image">🖼️ Imagem</button>
+            <button class="btn-palette" type="button" data-add-type="footer">📋 Rodapé</button>
+          </div>
+
+          <!-- Canvas / Lista com Arrastamento -->
+          <div class="canvas-header-desc">
+            <span><b>Estrutura do E-mail</b> (Arraste para reordenar a sequência de envio):</span>
+            <span id="blockCountBadge" style="font-size:12px;color:var(--muted);font-weight:600;"></span>
+          </div>
+          <div class="canvas-wrap" id="canvasList" role="list" aria-label="Lista de blocos de e-mail arrastáveis"></div>
+        </div>
+
+        <!-- Coluna de Prévia ao Vivo do Layout -->
+        <div class="builder-preview-stage">
+          <div style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+            <div style="font-weight:700;font-size:13px;color:var(--ink);text-transform:uppercase;letter-spacing:0.5px;">Display do Layout em Tempo Real</div>
+            <div class="seg2" role="group" aria-label="Tamanho da visualização">
+              <button type="button" id="btnBuilderDesk" aria-pressed="true">Desktop (600px)</button>
+              <button type="button" id="btnBuilderMob" aria-pressed="false">Mobile (375px)</button>
+            </div>
+          </div>
+          <iframe id="builderPreviewFrame" title="Prévia do layout do e-mail construído" sandbox="allow-same-origin allow-scripts" style="width:100%;max-width:600px;height:720px;border:0;background:#ffffff;border-radius:12px;box-shadow:var(--shadow-sm);transition:width .2s;"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAINEL 3: Editar Mensagem & Display do E-mail -->
+    <div id="tabTemplate" role="tabpanel" aria-labelledby="tabBtnTemplate" hidden>
+      <div class="template-editor-grid">
+        <!-- Coluna de Edição -->
+        <div class="editor-sidebar">
+          <form id="templateForm">
+            <div class="editor-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              Display & Identidade do Remetente
+            </div>
+
+            <div class="editor-field">
+              <label for="tplFromName">Nome de Exibição (Display Name)</label>
+              <input type="text" id="tplFromName" placeholder="Ex: Politize" required maxlength="100">
+              <small>Nome que o destinatário vê no topo do e-mail (ex: "Politize Educação").</small>
+            </div>
+
+            <div class="editor-field">
+              <label for="tplFromEmail">E-mail Remetente (From)</label>
+              <input type="email" id="tplFromEmail" placeholder="Ex: onboarding@resend.dev" required>
+              <small>Endereço de remetente configurado no Resend.</small>
+            </div>
+
+            <div class="editor-field">
+              <label for="tplSubject">Assunto da Campanha</label>
+              <input type="text" id="tplSubject" placeholder="Assunto do e-mail" required maxlength="998">
+            </div>
+
+            <div class="editor-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              Conteúdo da Mensagem
+            </div>
+
+            <div class="editor-field">
+              <label for="tplHeroSubtitle">Subtítulo do Banner</label>
+              <input type="text" id="tplHeroSubtitle" placeholder="Transforme a forma como sua escola enxerga a política">
+            </div>
+
+            <div class="editor-field">
+              <label for="tplMainMessage">Mensagem Principal (Corpo do E-mail)</label>
+              <textarea id="tplMainMessage" rows="5" placeholder="Texto introdutório sobre o Politize..."></textarea>
+              <small>Apoio pedagógico, impacto e proposta para a instituição de ensino.</small>
+            </div>
+
+            <div class="editor-field">
+              <label for="tplButtonText">Texto do Botão Principal</label>
+              <input type="text" id="tplButtonText" placeholder="Ex: Saiba Mais →">
+            </div>
+
+            <div class="editor-field">
+              <label for="tplButtonUrl">Link do Botão Principal (URL)</label>
+              <input type="url" id="tplButtonUrl" placeholder="https://www.politize.com.br">
+            </div>
+
+            <div class="editor-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              Chamada Final (CTA)
+            </div>
+
+            <div class="editor-field">
+              <label for="tplCtaTitle">Título da Chamada Final</label>
+              <input type="text" id="tplCtaTitle" placeholder="Leve o Politize para sua escola agora">
+            </div>
+
+            <div class="editor-field">
+              <label for="tplCtaBtnText">Texto do Botão Final</label>
+              <input type="text" id="tplCtaBtnText" placeholder="Entrar em Contato">
+            </div>
+
+            <div class="editor-actions">
+              <button type="submit" class="btn-save-tpl" id="saveTplBtn">💾 Salvar Mensagem</button>
+              <button type="button" class="btn-reset-tpl" id="resetTplBtn">↺ Padrão</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Coluna de Visualização do Display ao Vivo -->
+        <div class="editor-preview">
+          <div style="width:100%; display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <span style="font-weight:700; font-size:13px; color:var(--ink); text-transform:uppercase; letter-spacing:0.5px;">Display do E-mail em Tempo Real</span>
+            <button class="btn-diag" id="livePreviewRefreshBtn" type="button">↻ Atualizar Display</button>
+          </div>
+          <iframe id="editorLiveFrame" title="Display ao vivo do e-mail" sandbox="allow-same-origin allow-scripts" style="width:100%; height:680px; border:0; background:#fff; border-radius:10px; box-shadow:var(--shadow-sm);"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAINEL 4: Prévia Oficial (MJML) -->
+    <div id="tabPreview" role="tabpanel" aria-labelledby="tabBtnPreview" hidden>
+      <div class="preview-bar">
+        <div class="preview-bar-left">
+          <label>
+            <span>Destinatário para Interpolação</span>
+            <select id="previewWho"></select>
+          </label>
+          <button class="btn-diag" id="refreshPreviewBtn" type="button" style="margin-top:20px;">
+            Atualizar Prévia
+          </button>
+        </div>
+        <div class="seg2" role="group" aria-label="Largura da prévia">
+          <button type="button" data-w="desktop" aria-pressed="true">Computador (640px)</button>
+          <button type="button" data-w="mobile" aria-pressed="false">Celular (375px)</button>
+        </div>
+      </div>
+      <div class="frame-stage">
+        <iframe id="previewFrame" title="Prévia do e-mail" sandbox="allow-same-origin allow-scripts" style="width:640px"></iframe>
+      </div>
+      <p class="note">Esta prévia é renderizada diretamente pelo motor de compilação MJML do backend com as variáveis reais do destinatário.</p>
+    </div>
+  </section>
+
+</main>
+
+<!-- Modal de Confirmação para Envio Real -->
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle"></h2>
+  <p id="confirmBody"></p>
+  <div class="dlg-actions">
+    <button class="btn" id="confirmNo" type="button">Cancelar</button>
+    <button class="btn real" id="confirmYes" type="button"></button>
+  </div>
+</dialog>
+
+<!-- Modal de Diagnóstico do Sistema -->
+<dialog id="diagModal" aria-labelledby="diagTitle">
+  <h2 id="diagTitle">Diagnóstico do Sistema</h2>
+  <p>Status atual da conectividade e componentes da aplicação:</p>
+  <ul class="diag-list" id="diagList"></ul>
+  <div class="dlg-actions">
+    <button class="btn" id="diagClose" type="button">Fechar</button>
+  </div>
+</dialog>
+
+<!-- Toasts Flutuantes -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   CONFIGURAÇÃO DINÂMICA DO CLIENTE
+   ---------------------------------------------------------------------
+   Detecta automaticamente a origem da API a partir do navegador.
+   Se servido via http://localhost:8000/, conecta diretamente na raiz.
+   ===================================================================== */
+const API_BASE = window.location.origin.startsWith("http") ? window.location.origin : "http://127.0.0.1:8000";
+const SHEET_LABEL = "Destinatários";
+const DEFAULT_SUBJECT = "Conheça o Politize — Educação Política para sua Escola";
+const PAGE_SIZE = 12;
+
+/* ---------- Utilitários ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const pad = (n) => String(n).padStart(2, "0");
+const nowStamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const fmtDate = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s || ""); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : (s || "—"); };
+const fmtDur = (sec) => { sec = Math.round(sec); if (sec < 60) return `${sec} s`; return `${Math.floor(sec / 60)} min ${pad(sec % 60)} s`; };
+const plural = (n, one, many) => (n === 1 ? one : many);
+
+function showToast(text, type = "ok") {
+  const c = $("toastContainer");
+  const t = document.createElement("div");
+  t.className = `toast toast-${type}`;
+  t.textContent = text;
+  c.appendChild(t);
+  setTimeout(() => {
+    t.style.opacity = "0";
+    t.style.transition = "opacity .3s";
+    setTimeout(() => t.remove(), 300);
+  }, 4000);
+}
+
+/* ---------- Camada de Comunicação com a API ---------- */
+const api = {
+  async call(path, opts = {}) {
+    const res = await fetch(API_BASE + path, { headers: { "Content-Type": "application/json" }, ...opts });
+    if (!res.ok) {
+      let msg = res.statusText || `Erro ${res.status}`;
+      try { msg = (await res.json()).detail || msg; } catch (_) {}
+      throw new Error(msg);
+    }
+    return res.json();
+  },
+  async getHealth() {
+    return this.call("/api/health");
+  },
+  async listRecipients() {
+    const res = await this.call("/api/recipients");
+    if (res && Array.isArray(res.recipients)) {
+      if (res.warning) showBanner(res.warning);
+      return res.recipients;
+    }
+    if (Array.isArray(res)) return res;
+    return [];
+  },
+  async addRecipient(nome, email, empresa = "", email_empresa = "") {
+    return this.call("/api/recipients", {
+      method: "POST",
+      body: JSON.stringify({ nome, email, empresa, email_empresa })
+    });
+  },
+  async getTemplate() {
+    return this.call("/api/template");
+  },
+  async saveTemplate(config) {
+    return this.call("/api/template", {
+      method: "POST",
+      body: JSON.stringify(config)
+    });
+  },
+  async resetTemplate() {
+    return this.call("/api/template/reset", {
+      method: "POST"
+    });
+  },
+  async sendOne(r, o) {
+    return this.call("/api/send", {
+      method: "POST",
+      body: JSON.stringify({
+        row: r.row,
+        email: r.email,
+        dry_run: Boolean(o.dryRun),
+        subject: o.subject,
+      })
+    });
+  }
+};
+
+/* ---------- Blocos Padrão do Construtor de Layout ---------- */
+const DEFAULT_BUILDER_BLOCKS = [
+  {
+    id: "block_header",
+    type: "header",
+    name: "Cabeçalho com Logo",
+    title: "⚖️ POLITIZE",
+    subtitle: "Educação Política para Todos",
+    bg_color: "#1A1A2E",
+    text_color: "#FFFFFF",
+  },
+  {
+    id: "block_hero",
+    type: "hero",
+    name: "Banner Hero Principal",
+    tag: "Parceria Educacional",
+    title: "Olá, {{nome}}! 👋",
+    subtitle: "Transforme a forma como sua escola enxerga a política",
+    button_text: "Saiba Mais →",
+    button_url: "https://www.politize.com.br",
+    bg_color: "#16213E",
+  },
+  {
+    id: "block_text",
+    type: "text",
+    name: "Mensagem Principal",
+    section_title: "O que oferecemos à sua escola:",
+    content: "Sabemos que falar sobre política nas escolas pode ser um desafio — por isso o Politize existe: para tornar esse assunto acessível, imparcial e engajante para jovens de todo o Brasil.",
+    align: "left",
+  },
+  {
+    id: "block_cards",
+    type: "cards",
+    name: "Cards de Benefícios",
+    items: [
+      { icon: "📚", title: "Conteúdo Gratuito", desc: "Mais de 500 artigos e vídeos sobre política, direito e cidadania — sem custo para a escola." },
+      { icon: "🎯", title: "Conteúdo Imparcial", desc: "Abordagem apartidária, baseada em fatos e pensamento crítico para os alunos." },
+      { icon: "🤝", title: "Parceria Educacional", desc: "Suporte pedagógico e materiais adaptados para o currículo escolar." },
+      { icon: "🚀", title: "Impacto Real", desc: "Mais de 2 milhões de jovens impactados em todo o Brasil." }
+    ]
+  },
+  {
+    id: "block_cta",
+    type: "cta",
+    name: "Chamada para Ação (CTA)",
+    title: "Leve o Politize para sua escola agora",
+    subtitle: "Entre em contato e descubra como podemos firmar uma parceria.",
+    button_text: "Entrar em Contato",
+    button_url: "mailto:parceria@politize.com.br",
+    bg_color: "#FF6B35",
+  },
+  {
+    id: "block_footer",
+    type: "footer",
+    name: "Rodapé com Descadastro",
+    text: "© 2026 Politize — Educação Política para Todos<br>Você está recebendo este e-mail porque sua instituição pode se beneficiar de nossa parceria.",
+    unsubscribe_text: "Descadastrar",
+    privacy_url: "https://www.politize.com.br/privacidade",
+  }
+];
+
+/* ---------- Estado Global ---------- */
+const state = {
+  recipients: [], filter: "todos", query: "", page: 1,
+  mode: "teste", running: false, stop: false, wake: null, previewWidth: "desktop",
+  systemStatus: null, activeTab: "recipients",
+  blocks: [], draggedBlockId: null, builderWidth: "desktop",
+};
+
+const el = {};
+["headline", "subline", "waffle", "waffleStats", "legend", "modeHint", "modeBadge", "subject", "interval", "estimate",
+ "runBtn", "stopBtn", "progress", "barFill", "progressText", "progressPct", "log", "copyLogsBtn", "clearLogsBtn",
+ "tbody", "pager", "search", "refreshBtn", "statusPill", "statusLabel", "diagBtn", "diagModal", "diagList", "diagClose",
+ "bannerAlert", "bannerText", "openSheetTopBtn", "openSheetToolbarBtn",
+ "tabBtnRecipients", "tabBtnAdd", "tabBtnBuilder", "tabBtnTemplate", "tabBtnPreview",
+ "tabRecipients", "tabAdd", "tabBuilder", "tabTemplate", "tabPreview",
+ "addForm", "addName", "addEmail", "addEmpresa", "addEmailEmpresa", "addSubmitBtn", "addDestNotice",
+ "canvasList", "blockCountBadge", "builderPreviewFrame", "saveLayoutBtn", "resetLayoutBtn", "btnBuilderDesk", "btnBuilderMob",
+ "templateForm", "tplFromName", "tplFromEmail", "tplSubject", "tplHeroSubtitle", "tplMainMessage",
+ "tplButtonText", "tplButtonUrl", "tplCtaTitle", "tplCtaBtnText", "saveTplBtn", "resetTplBtn",
+ "editorLiveFrame", "livePreviewRefreshBtn",
+ "previewWho", "previewFrame", "refreshPreviewBtn", "confirm", "confirmTitle", "confirmBody", "confirmNo", "confirmYes"].forEach((id) => (el[id] = $(id)));
+
+const keyOf = (r) => {
+  const s = String(r.status || "").toLowerCase();
+  if (s === "enviado") return "enviado";
+  if (s === "descadastrado" || s === "optout" || s === "opt-out") return "descadastrado";
+  if (s === "erro") return "erro";
+  return "pendente";
+};
+
+const labelOf = (r) => {
+  const s = String(r.status || "").toLowerCase();
+  if (s === "enviado") return "Enviado";
+  if (s === "descadastrado" || s === "optout" || s === "opt-out") return "Descadastrado";
+  if (s === "erro") return "Erro";
+  if (s === "enviando") return "Enviando";
+  return "Pendente";
+};
+
+const pendingList = () => state.recipients.filter((r) => {
+  const k = keyOf(r);
+  return k !== "enviado" && k !== "descadastrado";
+});
+
+const counts = () => {
+  const c = { todos: state.recipients.length, enviado: 0, pendente: 0, descadastrado: 0, erro: 0 };
+  state.recipients.forEach((r) => {
+    const k = keyOf(r);
+    c[k] = (c[k] || 0) + 1;
+  });
+  return c;
+};
+
+function showBanner(msg) {
+  el.bannerText.textContent = msg;
+  el.bannerAlert.hidden = false;
+}
+
+/* ---------- Sistema de Logs ---------- */
+function log(level, msg) {
+  const empty = el.log.querySelector(".empty");
+  if (empty) empty.remove();
+  const li = document.createElement("li");
+  li.className = "l-" + level;
+  li.innerHTML = `<time>${new Date().toLocaleTimeString("pt-BR", { hour12: false })}</time><span>${esc(msg)}</span>`;
+  el.log.appendChild(li);
+  while (el.log.children.length > 300) el.log.firstChild.remove();
+  el.log.scrollTop = el.log.scrollHeight;
+}
+function resetLog() {
+  el.log.innerHTML = '<li class="empty">As mensagens da execução aparecem aqui.</li>';
+}
+
+/* ---------- Mosaico de Envelopes ---------- */
+function cellClass(r) {
+  const k = keyOf(r);
+  if (k === "enviado") return "cell is-sent";
+  if (k === "descadastrado") return "cell is-error";
+  if (k === "erro") return "cell is-error";
+  if (r.status === "enviando") return "cell is-sending";
+  return r.sim ? "cell is-sim" : "cell";
+}
+function updateCell(r) {
+  if (!r._cell) return;
+  r._cell.className = cellClass(r);
+  r._cell.title = `${r.nome}, ${labelOf(r).toLowerCase()}${r.sim ? " (simulado)" : ""}`;
+}
+function buildWaffle() {
+  el.waffle.innerHTML = "";
+  state.recipients.forEach((r, i) => {
+    const s = document.createElement("span");
+    s.style.setProperty("--i", i);
+    s.dataset.i = i;
+    r._cell = s;
+    updateCell(r);
+    el.waffle.appendChild(s);
+  });
+  el.waffleStats.textContent = `${state.recipients.length} destinatários`;
+  setTimeout(() => el.waffle.classList.remove("reveal"), 1500);
+}
+
+/* ---------- Renderização ---------- */
+function renderHero() {
+  const c = counts();
+  const pend = c.pendente + c.erro;
+  const total = c.todos;
+  if (total === 0) el.headline.textContent = "Nenhum destinatário disponível.";
+  else if (pend === 0) el.headline.textContent = "Todos os destinatários ativos já receberam o e-mail.";
+  else el.headline.textContent = `${pend} ${plural(pend, "destinatário aguarda", "destinatários aguardam")} o e-mail.`;
+
+  const last = state.recipients.map((r) => r.data_envio).filter(Boolean).sort().pop();
+  let sub = `${c.enviado} de ${total} já enviados.`;
+  if (c.descadastrado) sub += ` ${c.descadastrado} descadastrado(s).`;
+  if (last) { const f = fmtDate(last).split(" "); sub += ` Último envio em ${f[0]} às ${f[1]}.`; }
+  if (c.erro) sub += ` ${c.erro} falhou nesta sessão.`;
+  el.subline.textContent = sub;
+
+  el.waffle.setAttribute("aria-label", `${c.enviado} enviados, ${c.pendente} pendentes, ${c.descadastrado} descadastrados`);
+
+  const chips = [
+    ["todos", "Todos", ""],
+    ["enviado", "Enviado", "is-sent"],
+    ["pendente", "Pendente", ""],
+    ["descadastrado", "Descadastrado", "is-error"],
+    ["erro", "Erro", "is-error"]
+  ];
+  el.legend.innerHTML = chips.map(([k, label, cls]) =>
+    `<button type="button" class="chip" data-f="${k}" aria-pressed="${state.filter === k}"><span class="cell sw ${cls}"></span>${label}<span class="n">${c[k]}</span></button>`
+  ).join("");
+}
+
+function filtered() {
+  const q = norm(state.query.trim());
+  return state.recipients.filter((r) => {
+    if (state.filter !== "todos" && keyOf(r) !== state.filter) return false;
+    return !q || norm(r.nome).includes(q) || norm(r.email).includes(q) || norm(r.empresa || "").includes(q);
+  });
+}
+
+function renderTable() {
+  const rows = filtered();
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  state.page = Math.min(state.page, pages);
+  const start = (state.page - 1) * PAGE_SIZE;
+  const slice = rows.slice(start, start + PAGE_SIZE);
+
+  if (!slice.length) {
+    el.tbody.innerHTML = `<tr class="empty-row"><td colspan="6"><p>Nenhum destinatário encontrado.</p><button class="link" type="button" data-clear>Limpar filtros</button></td></tr>`;
+    el.pager.innerHTML = "";
+    return;
+  }
+  el.tbody.innerHTML = slice.map((r) => {
+    const k = r.status === "enviando" ? "enviando" : keyOf(r);
+    let action = "";
+    if (k === "enviado") {
+      action = "";
+    } else if (k === "descadastrado") {
+      action = '<span style="font-size:12px;color:var(--muted);font-weight:600;">Descadastrado</span>';
+    } else {
+      action = `<button class="link" type="button" data-send="${r.row}" ${state.running ? "disabled" : ""}>${k === "erro" ? "Tentar de novo" : "Enviar agora"}</button>`;
+    }
+
+    return `<tr>
+      <td class="nm">${esc(r.nome)}</td>
+      <td class="em">${esc(r.email)}</td>
+      <td class="emp">${esc(r.empresa || "—")}${r.email_empresa ? `<small>${esc(r.email_empresa)}</small>` : ""}</td>
+      <td><span class="st st-${k}">${labelOf(r)}</span>${r.sim ? '<span class="simtag">simulado</span>' : ""}${r.erro && k === "erro" ? `<span class="errmsg">${esc(r.erro)}</span>` : ""}</td>
+      <td class="dt">${r.data_envio ? fmtDate(r.data_envio) : "—"}</td>
+      <td class="ac">${action}</td>
+    </tr>`;
+  }).join("");
+
+  const from = start + 1, to = start + slice.length;
+  el.pager.innerHTML = `<span>Exibindo ${from}–${to} de ${rows.length}</span>
+    <div><button class="link" type="button" data-page="${state.page - 1}" ${state.page <= 1 ? "disabled" : ""}>Anterior</button>
+    <button class="link" type="button" data-page="${state.page + 1}" ${state.page >= pages ? "disabled" : ""}>Próxima</button></div>`;
+}
+
+function renderPanel() {
+  const real = state.mode === "real";
+  el.modeBadge.textContent = real ? "Modo Real" : "Simulação";
+  el.modeBadge.style.color = real ? "var(--orange)" : "#B9C3DD";
+  el.modeHint.textContent = real
+    ? "Dispara e-mails de verdade via Resend API e grava na planilha oficial com timestamp."
+    : "Modo seguro: nada é enviado nem gravado na planilha. Ideal para testar templates e fluxo.";
+  
+  const n = pendingList().length;
+  const interval = Math.max(0, parseFloat(el.interval.value) || 0);
+  el.estimate.textContent = n
+    ? `${n} ${plural(n, "destinatário para envio", "destinatários para envio")}. Estimativa: ${fmtDur(n * interval)}.`
+    : "Não há destinatários pendentes.";
+  el.runBtn.className = "btn run" + (real ? " real" : "");
+  el.runBtn.textContent = real ? `Enviar ${n} ${plural(n, "E-mail", "E-mails")}` : `Simular Disparo (${n})`;
+  el.runBtn.disabled = state.running || n === 0;
+  el.stopBtn.hidden = !state.running;
+  el.refreshBtn.disabled = state.running;
+}
+
+function renderAll() { renderHero(); renderTable(); renderPanel(); }
+
+/* ---------- Envio e Processamento ---------- */
+function wait(ms) {
+  return new Promise((res) => {
+    const t = setTimeout(res, ms);
+    state.wake = () => { clearTimeout(t); res(); };
+  });
+}
+
+async function processOne(r, { dryRun, subject }) {
+  const prev = r.status;
+  r.status = "enviando"; r.sim = false; r.erro = "";
+  updateCell(r);
+  try {
+    const res = await api.sendOne(r, { dryRun, subject });
+    if (dryRun) {
+      r.status = prev; r.sim = true;
+      log("info", `[SIMULAÇÃO] Sucesso para ${r.email}`);
+      return "ok";
+    }
+    r.status = "enviado";
+    r.data_envio = (res && res.data_envio) || nowStamp();
+    log("ok", `E-mail entregue para ${r.email}${res && res.id ? ` [ID: ${res.id}]` : ""}`);
+    return "ok";
+  } catch (e) {
+    r.status = "erro"; r.erro = e.message || "Falha no envio";
+    log("err", `Erro em ${r.email} (Linha ${r.row}): ${r.erro}`);
+    return "err";
+  } finally {
+    updateCell(r);
+  }
+}
+
+async function run(targets) {
+  if (state.running || !targets.length) return;
+  state.running = true; state.stop = false;
+  state.recipients.forEach((r) => { if (r.sim) { r.sim = false; updateCell(r); } });
+
+  const dryRun = state.mode === "teste";
+  const subject = el.subject.value.trim() || DEFAULT_SUBJECT;
+  const interval = Math.max(0, parseFloat(el.interval.value) || 0);
+
+  el.progress.hidden = false; el.barFill.style.width = "0%";
+  el.stopBtn.textContent = "Interromper";
+  renderPanel(); renderTable();
+  
+  showToast(dryRun ? `Iniciando simulação de ${targets.length} envios` : `Disparando ${targets.length} e-mails...`, dryRun ? "warn" : "ok");
+  log("info", dryRun ? `Modo Simulação iniciado para ${targets.length} destinatários.` : `Iniciando envio real para ${targets.length} destinatários.`);
+
+  let ok = 0, err = 0, done = 0;
+  for (const r of targets) {
+    if (state.stop) break;
+    const res = await processOne(r, { dryRun, subject });
+    done++; res === "err" ? err++ : ok++;
+    const pct = Math.round((done / targets.length) * 100);
+    el.barFill.style.width = `${pct}%`;
+    el.progressPct.textContent = `${pct}%`;
+    el.progressText.textContent = `${done} de ${targets.length} processados`;
+    renderHero(); renderTable();
+    if (done < targets.length && interval > 0 && !state.stop) await wait(interval * 1000);
+  }
+
+  const stopped = state.stop && done < targets.length;
+  const verb = dryRun ? plural(ok, "simulado", "simulados") : plural(ok, "enviado", "enviados");
+  log(stopped ? "warn" : "info", `${stopped ? "Interrompido. " : "Finalizado. "}${ok} ${verb}, ${err} ${plural(err, "erro", "erros")}.`);
+  showToast(stopped ? "Execução interrompida" : "Envios concluídos!", err > 0 ? "warn" : "ok");
+  
+  state.running = false; state.wake = null;
+  renderAll();
+}
+
+function requestRun(targets) {
+  if (state.running || !targets.length) return;
+  if (state.mode === "teste") return run(targets);
+  const n = targets.length;
+  el.confirmTitle.textContent = `Confirmar disparo real para ${n} ${plural(n, "e-mail", "e-mails")}?`;
+  el.confirmBody.textContent = "Os e-mails serão enviados via API oficial do Resend e as linhas correspondentes da planilha serão marcadas como Enviado com a data/hora atual.";
+  el.confirmYes.textContent = `Sim, enviar ${n} ${plural(n, "e-mail", "e-mails")}`;
+  el.confirm._targets = targets;
+  el.confirm.showModal();
+}
+
+/* ---------- Navegação entre Abas ---------- */
+function switchTab(name) {
+  state.activeTab = name;
+  const tabs = [
+    { btn: el.tabBtnRecipients, panel: el.tabRecipients, key: "recipients" },
+    { btn: el.tabBtnAdd,        panel: el.tabAdd,        key: "add" },
+    { btn: el.tabBtnBuilder,    panel: el.tabBuilder,    key: "builder" },
+    { btn: el.tabBtnTemplate,   panel: el.tabTemplate,   key: "template" },
+    { btn: el.tabBtnPreview,    panel: el.tabPreview,    key: "preview" },
+  ];
+
+  tabs.forEach((t) => {
+    const isAct = t.key === name;
+    t.btn.setAttribute("aria-selected", isAct);
+    t.panel.hidden = !isAct;
+  });
+
+  if (name === "preview") renderPreview();
+  if (name === "template") {
+    loadTemplateSettings();
+    renderLiveEditorPreview();
+  }
+  if (name === "builder") {
+    initBuilder();
+  }
+}
+
+/* ---------- Aba: Adicionar Destinatário ---------- */
+async function handleAddRecipient(e) {
+  e.preventDefault();
+  const nome = el.addName.value.trim();
+  const email = el.addEmail.value.trim().toLowerCase();
+  const empresa = el.addEmpresa.value.trim();
+  const email_empresa = el.addEmailEmpresa.value.trim().toLowerCase();
+
+  if (!nome || !email) {
+    showToast("Preencha o nome e o e-mail.", "warn");
+    return;
+  }
+
+  el.addSubmitBtn.disabled = true;
+  el.addSubmitBtn.textContent = "Adicionando...";
+
+  try {
+    const res = await api.addRecipient(nome, email, empresa, email_empresa);
+    const added = res.recipient;
+
+    // Insere no estado local
+    state.recipients.push({
+      row: added.row,
+      nome: added.nome,
+      email: added.email,
+      empresa: added.empresa || "",
+      email_empresa: added.email_empresa || "",
+      status: "pendente",
+      data_envio: "",
+      sim: false,
+      erro: "",
+    });
+
+    buildWaffle();
+    fillPreviewSelect();
+    renderAll();
+
+    showToast(`✓ ${nome} adicionado(a) à lista de disparos!`, "ok");
+    log("info", `Novo destinatário adicionado: ${nome} <${email}> [Empresa: ${empresa || "—"}] (Linha ${added.row})`);
+
+    el.addName.value = "";
+    el.addEmail.value = "";
+    el.addEmpresa.value = "";
+    el.addEmailEmpresa.value = "";
+
+    // Retorna para a tabela de destinatários
+    setTimeout(() => switchTab("recipients"), 800);
+  } catch (err) {
+    showToast(err.message, "err");
+    log("err", `Falha ao adicionar destinatário: ${err.message}`);
+  } finally {
+    el.addSubmitBtn.disabled = false;
+    el.addSubmitBtn.textContent = "+ Inserir na Lista de Disparos";
+  }
+}
+
+/* =====================================================================
+   CONSTRUTOR VISUAL DE LAYOUT (DRAG AND DROP)
+   ===================================================================== */
+
+const BLOCK_DEFINITIONS = {
+  header: {
+    icon: "🏷️",
+    label: "Cabeçalho com Logo",
+    defaults: () => ({
+      type: "header",
+      name: "Cabeçalho com Logo",
+      title: "⚖️ POLITIZE",
+      subtitle: "Educação Política para Todos",
+      bg_color: "#1A1A2E",
+      text_color: "#FFFFFF",
+    }),
+  },
+  hero: {
+    icon: "🌟",
+    label: "Banner Hero Principal",
+    defaults: () => ({
+      type: "hero",
+      name: "Banner Hero Principal",
+      tag: "Parceria Educacional",
+      title: "Olá, {{nome}}! 👋",
+      subtitle: "Transforme a forma como sua escola enxerga a política",
+      button_text: "Saiba Mais →",
+      button_url: "https://www.politize.com.br",
+      bg_color: "#16213E",
+    }),
+  },
+  text: {
+    icon: "📝",
+    label: "Texto / Parágrafo",
+    defaults: () => ({
+      type: "text",
+      name: "Parágrafo de Conteúdo",
+      section_title: "O que oferecemos à sua escola:",
+      content: "Sabemos que falar sobre política nas escolas pode ser um desafio — por isso o Politize existe: para tornar esse assunto acessível, imparcial e engajante para jovens de todo o Brasil.",
+      align: "left",
+    }),
+  },
+  cards: {
+    icon: "🗂️",
+    label: "Cards de Benefícios",
+    defaults: () => ({
+      type: "cards",
+      name: "Cards de Benefícios",
+      items: [
+        { icon: "📚", title: "Conteúdo Gratuito", desc: "Mais de 500 artigos e vídeos sobre política e cidadania." },
+        { icon: "🎯", title: "Conteúdo Imparcial", desc: "Abordagem apartidária, baseada em fatos para os alunos." },
+        { icon: "🤝", title: "Parceria Educacional", desc: "Suporte pedagógico adaptado para o currículo escolar." },
+        { icon: "🚀", title: "Impacto Real", desc: "Mais de 2 milhões de jovens impactados em todo o Brasil." }
+      ]
+    }),
+  },
+  highlight: {
+    icon: "💡",
+    label: "Caixa de Destaque",
+    defaults: () => ({
+      type: "highlight",
+      name: "Caixa de Destaque",
+      title: "Impacto Comprovado nas Escolas",
+      content: "Mais de 80% dos educadores parceiros relatam melhora significativa no engajamento dos alunos.",
+    }),
+  },
+  cta: {
+    icon: "📢",
+    label: "Chamada para Ação (CTA)",
+    defaults: () => ({
+      type: "cta",
+      name: "Chamada para Ação (CTA)",
+      title: "Leve o Politize para sua escola agora",
+      subtitle: "Entre em contato e descubra como podemos firmar uma parceria.",
+      button_text: "Entrar em Contato",
+      button_url: "mailto:parceria@politize.com.br",
+      bg_color: "#FF6B35",
+    }),
+  },
+  button: {
+    icon: "🔘",
+    label: "Botão de Link",
+    defaults: () => ({
+      type: "button",
+      name: "Botão de Ação",
+      button_text: "Conhecer os Projetos →",
+      button_url: "https://www.politize.com.br",
+      bg_color: "#FF6B35",
+      align: "center",
+    }),
+  },
+  divider: {
+    icon: "➖",
+    label: "Linha Divisória",
+    defaults: () => ({
+      type: "divider",
+      name: "Divisor",
+    }),
+  },
+  image: {
+    icon: "🖼️",
+    label: "Imagem / Banner",
+    defaults: () => ({
+      type: "image",
+      name: "Banner Visual",
+      image_url: "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=800&q=80",
+      alt: "Educação Cidadã Politize",
+      link_url: "https://www.politize.com.br",
+    }),
+  },
+  footer: {
+    icon: "📋",
+    label: "Rodapé com Descadastro",
+    defaults: () => ({
+      type: "footer",
+      name: "Rodapé Institucional",
+      text: "© 2026 Politize — Educação Política para Todos<br>Você está recebendo este e-mail porque sua escola pode se beneficiar de nossa parceria.",
+      unsubscribe_text: "Descadastrar",
+      privacy_url: "https://www.politize.com.br/privacidade",
+    }),
+  },
+};
+
+async function initBuilder() {
+  if (!state.blocks.length) {
+    try {
+      const cfg = await api.getTemplate();
+      if (Array.isArray(cfg.blocks) && cfg.blocks.length > 0) {
+        state.blocks = cfg.blocks;
+      } else {
+        state.blocks = JSON.parse(JSON.stringify(DEFAULT_BUILDER_BLOCKS));
+      }
+    } catch (_) {
+      state.blocks = JSON.parse(JSON.stringify(DEFAULT_BUILDER_BLOCKS));
+    }
+  }
+  renderCanvas();
+  renderBuilderPreview();
+}
+
+function renderCanvas() {
+  el.canvasList.innerHTML = "";
+  el.blockCountBadge.textContent = `${state.blocks.length} ${plural(state.blocks.length, "bloco ativo", "blocos ativos")}`;
+
+  state.blocks.forEach((block, index) => {
+    const item = document.createElement("div");
+    item.className = "block-item";
+    item.dataset.id = block.id;
+    item.dataset.index = index;
+    item.draggable = true;
+
+    const bDef = BLOCK_DEFINITIONS[block.type] || { icon: "📦", label: block.type };
+
+    item.innerHTML = `
+      <div class="block-head">
+        <div class="block-title-grp">
+          <span class="block-handle" title="Arraste para mudar a posição">⋮⋮</span>
+          <span class="block-icon">${bDef.icon}</span>
+          <span class="block-name">${esc(block.name || bDef.label)}</span>
+          <span class="block-type-badge">${block.type}</span>
+        </div>
+        <div class="block-actions">
+          <button type="button" class="btn-blk" data-act="up" title="Mover para cima" ${index === 0 ? "disabled" : ""}>↑</button>
+          <button type="button" class="btn-blk" data-act="down" title="Mover para baixo" ${index === state.blocks.length - 1 ? "disabled" : ""}>↓</button>
+          <button type="button" class="btn-blk edit" data-act="toggle" title="Editar propriedades" aria-expanded="false">⚙</button>
+          <button type="button" class="btn-blk" data-act="dup" title="Duplicar bloco">⧉</button>
+          <button type="button" class="btn-blk del" data-act="del" title="Excluir bloco">✕</button>
+        </div>
+      </div>
+      <div class="block-body" id="body_${block.id}" hidden>
+        ${renderBlockEditorFields(block)}
+      </div>
+    `;
+
+    // Eventos de Arrastar e Soltar (HTML5 Drag and Drop)
+    item.addEventListener("dragstart", (e) => {
+      state.draggedBlockId = block.id;
+      item.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", block.id);
+    });
+
+    item.addEventListener("dragend", () => {
+      item.classList.remove("dragging");
+      document.querySelectorAll(".block-item").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
+      state.draggedBlockId = null;
+    });
+
+    item.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      const rect = item.getBoundingClientRect();
+      const relY = e.clientY - rect.top;
+      if (relY < rect.height / 2) {
+        item.classList.add("drag-over-top");
+        item.classList.remove("drag-over-bottom");
+      } else {
+        item.classList.add("drag-over-bottom");
+        item.classList.remove("drag-over-top");
+      }
+    });
+
+    item.addEventListener("dragleave", () => {
+      item.classList.remove("drag-over-top", "drag-over-bottom");
+    });
+
+    item.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const srcId = state.draggedBlockId || e.dataTransfer.getData("text/plain");
+      const targetId = block.id;
+      if (!srcId || srcId === targetId) return;
+
+      const rect = item.getBoundingClientRect();
+      const insertBefore = (e.clientY - rect.top) < (rect.height / 2);
+
+      reorderBlocks(srcId, targetId, insertBefore);
+    });
+
+    // Ações dos botões do bloco
+    item.querySelector('[data-act="up"]')?.addEventListener("click", () => {
+      if (index > 0) {
+        const temp = state.blocks[index];
+        state.blocks[index] = state.blocks[index - 1];
+        state.blocks[index - 1] = temp;
+        renderCanvas();
+        renderBuilderPreview();
+      }
+    });
+
+    item.querySelector('[data-act="down"]')?.addEventListener("click", () => {
+      if (index < state.blocks.length - 1) {
+        const temp = state.blocks[index];
+        state.blocks[index] = state.blocks[index + 1];
+        state.blocks[index + 1] = temp;
+        renderCanvas();
+        renderBuilderPreview();
+      }
+    });
+
+    const toggleBtn = item.querySelector('[data-act="toggle"]');
+    const bodyEl = item.querySelector(`#body_${block.id}`);
+    toggleBtn?.addEventListener("click", () => {
+      const isHidden = bodyEl.hidden;
+      bodyEl.hidden = !isHidden;
+      toggleBtn.setAttribute("aria-expanded", isHidden);
+    });
+
+    item.querySelector('[data-act="dup"]')?.addEventListener("click", () => {
+      const clone = JSON.parse(JSON.stringify(block));
+      clone.id = "block_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+      clone.name = (clone.name || "") + " (Cópia)";
+      state.blocks.splice(index + 1, 0, clone);
+      renderCanvas();
+      renderBuilderPreview();
+      showToast("Bloco duplicado com sucesso!");
+    });
+
+    item.querySelector('[data-act="del"]')?.addEventListener("click", () => {
+      if (state.blocks.length <= 1) {
+        showToast("O e-mail deve ter pelo menos um bloco.", "warn");
+        return;
+      }
+      state.blocks.splice(index, 1);
+      renderCanvas();
+      renderBuilderPreview();
+    });
+
+    // Inputs reativos de propriedades
+    bodyEl.querySelectorAll("input, textarea, select").forEach((input) => {
+      input.addEventListener("input", (e) => {
+        const key = e.target.dataset.key;
+        block[key] = e.target.value;
+        if (key === "name") {
+          item.querySelector(".block-name").textContent = e.target.value || bDef.label;
+        }
+        renderBuilderPreview();
+      });
+    });
+
+    el.canvasList.appendChild(item);
+  });
+}
+
+function reorderBlocks(srcId, targetId, insertBefore) {
+  const fromIdx = state.blocks.findIndex((b) => b.id === srcId);
+  const toIdx = state.blocks.findIndex((b) => b.id === targetId);
+  if (fromIdx === -1 || toIdx === -1) return;
+
+  const [moved] = state.blocks.splice(fromIdx, 1);
+  let destIdx = state.blocks.findIndex((b) => b.id === targetId);
+  if (!insertBefore) destIdx += 1;
+
+  state.blocks.splice(destIdx, 0, moved);
+  renderCanvas();
+  renderBuilderPreview();
+  showToast("Ordem dos blocos atualizada!");
+}
+
+function renderBlockEditorFields(block) {
+  let fields = `
+    <div class="blk-field">
+      <label>Título do Bloco no Painel</label>
+      <input type="text" data-key="name" value="${esc(block.name || "")}">
+    </div>
+  `;
+
+  if (block.type === "header") {
+    fields += `
+      <div class="blk-field"><label>Título do Topo (Logo)</label><input type="text" data-key="title" value="${esc(block.title || "")}"></div>
+      <div class="blk-field"><label>Subtítulo</label><input type="text" data-key="subtitle" value="${esc(block.subtitle || "")}"></div>
+      <div class="blk-field"><label>Cor de Fundo</label><input type="color" data-key="bg_color" value="${esc(block.bg_color || "#1A1A2E")}"></div>
+    `;
+  } else if (block.type === "hero") {
+    fields += `
+      <div class="blk-field"><label>Tag Superior</label><input type="text" data-key="tag" value="${esc(block.tag || "")}"></div>
+      <div class="blk-field"><label>Título Hero (Suporta {{nome}})</label><input type="text" data-key="title" value="${esc(block.title || "")}"></div>
+      <div class="blk-field"><label>Subtítulo</label><input type="text" data-key="subtitle" value="${esc(block.subtitle || "")}"></div>
+      <div class="blk-field"><label>Texto do Botão Hero</label><input type="text" data-key="button_text" value="${esc(block.button_text || "")}"></div>
+      <div class="blk-field"><label>URL do Botão Hero</label><input type="url" data-key="button_url" value="${esc(block.button_url || "")}"></div>
+      <div class="blk-field"><label>Cor de Fundo</label><input type="color" data-key="bg_color" value="${esc(block.bg_color || "#16213E")}"></div>
+    `;
+  } else if (block.type === "text") {
+    fields += `
+      <div class="blk-field"><label>Título da Seção (Opcional)</label><input type="text" data-key="section_title" value="${esc(block.section_title || "")}"></div>
+      <div class="blk-field"><label>Conteúdo de Texto (Suporta {{nome}}, {{empresa}})</label><textarea data-key="content" rows="4">${esc(block.content || "")}</textarea></div>
+      <div class="blk-field"><label>Alinhamento</label>
+        <select data-key="align">
+          <option value="left" ${block.align === "left" ? "selected" : ""}>À esquerda</option>
+          <option value="center" ${block.align === "center" ? "selected" : ""}>Centralizado</option>
+        </select>
+      </div>
+    `;
+  } else if (block.type === "highlight") {
+    fields += `
+      <div class="blk-field"><label>Título do Destaque</label><input type="text" data-key="title" value="${esc(block.title || "")}"></div>
+      <div class="blk-field"><label>Mensagem de Destaque</label><textarea data-key="content" rows="3">${esc(block.content || "")}</textarea></div>
+    `;
+  } else if (block.type === "cta") {
+    fields += `
+      <div class="blk-field"><label>Título da Chamada (CTA)</label><input type="text" data-key="title" value="${esc(block.title || "")}"></div>
+      <div class="blk-field"><label>Subtítulo Explicativo</label><input type="text" data-key="subtitle" value="${esc(block.subtitle || "")}"></div>
+      <div class="blk-field"><label>Texto do Botão</label><input type="text" data-key="button_text" value="${esc(block.button_text || "")}"></div>
+      <div class="blk-field"><label>Link do Botão (URL ou mailto:)</label><input type="text" data-key="button_url" value="${esc(block.button_url || "")}"></div>
+      <div class="blk-field"><label>Cor de Fundo</label><input type="color" data-key="bg_color" value="${esc(block.bg_color || "#FF6B35")}"></div>
+    `;
+  } else if (block.type === "button") {
+    fields += `
+      <div class="blk-field"><label>Texto do Botão</label><input type="text" data-key="button_text" value="${esc(block.button_text || "")}"></div>
+      <div class="blk-field"><label>Link / URL</label><input type="url" data-key="button_url" value="${esc(block.button_url || "")}"></div>
+      <div class="blk-field"><label>Cor do Botão</label><input type="color" data-key="bg_color" value="${esc(block.bg_color || "#FF6B35")}"></div>
+    `;
+  } else if (block.type === "image") {
+    fields += `
+      <div class="blk-field"><label>URL da Imagem</label><input type="url" data-key="image_url" value="${esc(block.image_url || "")}"></div>
+      <div class="blk-field"><label>Texto Alternativo (Alt)</label><input type="text" data-key="alt" value="${esc(block.alt || "")}"></div>
+      <div class="blk-field"><label>Link de Clique (Opcional)</label><input type="url" data-key="link_url" value="${esc(block.link_url || "")}"></div>
+    `;
+  } else if (block.type === "footer") {
+    fields += `
+      <div class="blk-field"><label>Texto Institucional / Copyright</label><textarea data-key="text" rows="2">${esc(block.text || "")}</textarea></div>
+      <div class="blk-field"><label>Texto do Link de Descadastro</label><input type="text" data-key="unsubscribe_text" value="${esc(block.unsubscribe_text || "Descadastrar")}"></div>
+      <div class="blk-field"><label>Link da Política de Privacidade</label><input type="url" data-key="privacy_url" value="${esc(block.privacy_url || "")}"></div>
+    `;
+  }
+
+  return fields;
+}
+
+function compileBlocksClient(blocks) {
+  let rendered = "";
+  blocks.forEach((b) => {
+    const bType = b.type;
+    if (bType === "header") {
+      rendered += `
+      <tr>
+        <td style="background-color:${esc(b.bg_color || "#1A1A2E")};padding:30px 40px;text-align:center;border-radius:14px 14px 0 0;">
+          <h1 style="margin:0;font-size:26px;font-weight:700;color:${esc(b.text_color || "#FFFFFF")};letter-spacing:2px;font-family:Inter,Arial,sans-serif;">${esc(b.title || "⚖️ POLITIZE")}</h1>
+          <p style="margin:6px 0 0;font-size:13px;color:#A8B2C8;font-family:Inter,Arial,sans-serif;">${esc(b.subtitle || "")}</p>
+        </td>
+      </tr>`;
+    } else if (bType === "hero") {
+      const btn = b.button_text ? `<div style="margin-top:24px;"><a href="${esc(b.button_url || "#")}" style="background-color:#FF6B35;color:#ffffff;text-decoration:none;padding:14px 32px;border-radius:8px;font-weight:bold;display:inline-block;font-size:15px;">${esc(b.button_text)}</a></div>` : "";
+      rendered += `
+      <tr>
+        <td style="background-color:${esc(b.bg_color || "#16213E")};padding:44px 36px;text-align:center;color:#ffffff;">
+          <p style="margin:0 0 10px;font-size:12px;font-weight:700;color:#FF6B35;text-transform:uppercase;letter-spacing:3px;">${esc(b.tag || "")}</p>
+          <h2 style="margin:0;font-size:30px;line-height:1.3;font-weight:700;color:#ffffff;">${esc(b.title || "Olá, Educador(a)!")}</h2>
+          <p style="margin:12px auto 0;font-size:17px;color:#C8D0E0;max-width:480px;line-height:1.5;">${esc(b.subtitle || "")}</p>
+          ${btn}
+        </td>
+      </tr>`;
+    } else if (bType === "text") {
+      const t = b.section_title ? `<h3 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#1A1A2E;">${esc(b.section_title)}</h3>` : "";
+      rendered += `
+      <tr>
+        <td style="background-color:#ffffff;padding:36px;text-align:${b.align || "left"};font-size:16px;line-height:1.7;color:#333333;">
+          {${t}}
+          <div style="font-size:16px;color:#444444;line-height:1.7;">${esc(b.content || "").replace(/\n/g, "<br>")}</div>
+        </td>
+      </tr>`;
+    } else if (bType === "cards") {
+      let cardsHtml = "";
+      (b.items || []).forEach((item) => {
+        cardsHtml += `
+        <div style="background:#FAFAFA;border:1.5px solid #F0F0F0;border-radius:10px;padding:18px;margin-bottom:12px;text-align:left;">
+          <span style="font-size:26px;display:block;margin-bottom:4px;">${esc(item.icon)}</span>
+          <strong style="color:#1A1A2E;font-size:15.5px;display:block;margin-bottom:4px;">${esc(item.title)}</strong>
+          <span style="color:#666666;font-size:13.5px;line-height:1.5;display:block;">${esc(item.desc)}</span>
+        </div>`;
+      });
+      rendered += `
+      <tr>
+        <td style="background-color:#ffffff;padding:0 36px 28px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            ${cardsHtml}
+          </div>
+        </td>
+      </tr>`;
+    } else if (bType === "highlight") {
+      rendered += `
+      <tr>
+        <td style="background-color:#ffffff;padding:12px 36px 24px;">
+          <div style="background:#FFF3EB;border-left:4px solid #FF6B35;border-radius:8px;padding:20px 24px;">
+            <strong style="color:#8A2E0B;font-size:16px;display:block;margin-bottom:6px;">${esc(b.title || "")}</strong>
+            <div style="color:#666666;font-size:14.5px;line-height:1.6;">${esc(b.content || "").replace(/\n/g, "<br>")}</div>
+          </div>
+        </td>
+      </tr>`;
+    } else if (bType === "cta") {
+      rendered += `
+      <tr>
+        <td style="background-color:${esc(b.bg_color || "#FF6B35")};padding:40px 36px;text-align:center;color:#ffffff;">
+          <h3 style="margin:0 0 10px;font-size:23px;font-weight:700;color:#ffffff;line-height:1.3;">${esc(b.title || "")}</h3>
+          <p style="margin:0 0 24px;font-size:15px;color:#FFE5D9;">${esc(b.subtitle || "")}</p>
+          <a href="${esc(b.button_url || "#")}" style="background-color:#ffffff;color:#FF6B35;text-decoration:none;padding:13px 32px;border-radius:8px;font-weight:700;font-size:15px;display:inline-block;">${esc(b.button_text || "Entrar em Contato")}</a>
+        </td>
+      </tr>`;
+    } else if (bType === "button") {
+      rendered += `
+      <tr>
+        <td style="background-color:#ffffff;padding:20px 36px;text-align:${b.align || "center"};">
+          <a href="${esc(b.button_url || "#")}" style="background-color:${esc(b.bg_color || "#FF6B35")};color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:bold;font-size:15px;display:inline-block;">${esc(b.button_text || "Clique Aqui")}</a>
+        </td>
+      </tr>`;
+    } else if (bType === "divider") {
+      rendered += `
+      <tr>
+        <td style="background-color:#ffffff;padding:8px 36px;">
+          <hr style="border:0;border-top:1px solid #ECECEC;margin:0;">
+        </td>
+      </tr>`;
+    } else if (bType === "image") {
+      const img = `<img src="${esc(b.image_url || "")}" alt="${esc(b.alt || "")}" style="max-width:100%;height:auto;border-radius:8px;display:block;margin:0 auto;">`;
+      rendered += `
+      <tr>
+        <td style="background-color:#ffffff;padding:18px 36px;text-align:center;">
+          ${b.link_url ? `<a href="${esc(b.link_url)}">${img}</a>` : img}
+        </td>
+      </tr>`;
+    } else if (bType === "footer") {
+      rendered += `
+      <tr>
+        <td style="background-color:#1A1A2E;padding:32px 36px;text-align:center;color:#A8B2C8;font-size:12.5px;line-height:1.6;border-radius:0 0 14px 14px;">
+          <div>${b.text || "© 2026 Politize — Educação Política para Todos"}</div>
+          <div style="margin-top:14px;color:#8592A6;">
+            <a href="/api/unsubscribe?email=exemplo@escola.edu.br" style="color:#A8B2C8;text-decoration:underline;">${esc(b.unsubscribe_text || "Descadastrar")}</a> ·
+            <a href="${esc(b.privacy_url || "https://www.politize.com.br/privacidade")}" style="color:#A8B2C8;text-decoration:underline;">Política de Privacidade</a>
+          </div>
+        </td>
+      </tr>`;
+    }
+  });
+
+  return `<!doctype html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+      body { margin: 0; padding: 20px 10px; background-color: #F4F4F5; font-family: Inter, Arial, sans-serif; }
+      table { border-collapse: collapse; }
+    </style>
+  </head>
+  <body>
+    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(15,24,48,0.08);" border="0" cellspacing="0" cellpadding="0">
+            ${rendered}
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+  </html>`;
+}
+
+function renderBuilderPreview() {
+  const html = compileBlocksClient(state.blocks);
+  el.builderPreviewFrame.srcdoc = html;
+  el.builderPreviewFrame.style.width = state.builderWidth === "mobile" ? "375px" : "100%";
+}
+
+async function handleSaveLayout() {
+  el.saveLayoutBtn.disabled = true;
+  el.saveLayoutBtn.textContent = "Salvando...";
+  try {
+    await api.saveTemplate({ blocks: state.blocks });
+    showToast("✓ Layout do e-mail salvo com sucesso!", "ok");
+    renderBuilderPreview();
+    renderPreview();
+  } catch (e) {
+    showToast("Erro ao salvar layout: " + e.message, "err");
+  } finally {
+    el.saveLayoutBtn.disabled = false;
+    el.saveLayoutBtn.textContent = "💾 Salvar Layout";
+  }
+}
+
+async function handleResetLayout() {
+  if (!confirm("Deseja restaurar a estrutura de blocos para o layout padrão original?")) return;
+  state.blocks = JSON.parse(JSON.stringify(DEFAULT_BUILDER_BLOCKS));
+  renderCanvas();
+  renderBuilderPreview();
+  await handleSaveLayout();
+}
+
+/* ---------- Aba: Editor de Mensagem e Display ---------- */
+async function loadTemplateSettings() {
+  try {
+    const cfg = await api.getTemplate();
+    el.tplFromName.value = cfg.from_name || "Politize";
+    el.tplFromEmail.value = cfg.from_email || "noreply@politize.com.br";
+    el.tplSubject.value = cfg.subject || DEFAULT_SUBJECT;
+    el.tplHeroSubtitle.value = cfg.hero_subtitle || "";
+    el.tplMainMessage.value = cfg.main_message || "";
+    el.tplButtonText.value = cfg.hero_button_text || "";
+    el.tplButtonUrl.value = cfg.hero_button_url || "";
+    el.tplCtaTitle.value = cfg.cta_title || "";
+    el.tplCtaBtnText.value = cfg.cta_button_text || "";
+    renderLiveEditorPreview();
+  } catch (e) {
+    logger.warning("Erro ao carregar configurações do template: " + e.message);
+  }
+}
+
+function renderLiveEditorPreview() {
+  const nomeExemplo = encodeURIComponent(el.tplFromName.value || "Educador(a)");
+  el.editorLiveFrame.src = `${API_BASE}/api/preview?nome=${nomeExemplo}&t=${Date.now()}`;
+}
+
+async function handleSaveTemplate(e) {
+  e.preventDefault();
+  el.saveTplBtn.disabled = true;
+  el.saveTplBtn.textContent = "Salvando...";
+
+  const payload = {
+    from_name: el.tplFromName.value.trim(),
+    from_email: el.tplFromEmail.value.trim(),
+    subject: el.tplSubject.value.trim(),
+    hero_subtitle: el.tplHeroSubtitle.value.trim(),
+    main_message: el.tplMainMessage.value.trim(),
+    hero_button_text: el.tplButtonText.value.trim(),
+    hero_button_url: el.tplButtonUrl.value.trim(),
+    cta_title: el.tplCtaTitle.value.trim(),
+    cta_button_text: el.tplCtaBtnText.value.trim(),
+  };
+
+  try {
+    await api.saveTemplate(payload);
+    if (payload.subject) {
+      el.subject.value = payload.subject;
+    }
+    showToast("✓ Mensagem e Display do e-mail salvos com sucesso!", "ok");
+    renderLiveEditorPreview();
+    renderPreview();
+  } catch (err) {
+    showToast("Erro ao salvar: " + err.message, "err");
+  } finally {
+    el.saveTplBtn.disabled = false;
+    el.saveTplBtn.textContent = "💾 Salvar Mensagem";
+  }
+}
+
+async function handleResetTemplate() {
+  if (!confirm("Deseja restaurar as mensagens e o display para os valores originais do Politize?")) return;
+  el.resetTplBtn.disabled = true;
+  try {
+    await api.resetTemplate();
+    await loadTemplateSettings();
+    showToast("Modelo restaurado para o padrão original!");
+    renderPreview();
+  } catch (err) {
+    showToast("Erro ao restaurar: " + err.message, "err");
+  } finally {
+    el.resetTplBtn.disabled = false;
+  }
+}
+
+/* ---------- Prévia Oficial (MJML) ---------- */
+function renderPreview() {
+  const r = state.recipients[+el.previewWho.value] || { nome: "Educador(a)" };
+  const nomeParam = encodeURIComponent(r.nome || "Educador(a)");
+  const empParam = encodeURIComponent(r.empresa || "");
+  el.previewFrame.src = `${API_BASE}/api/preview?nome=${nomeParam}&empresa=${empParam}&t=${Date.now()}`;
+  el.previewFrame.style.width = state.previewWidth === "mobile" ? "375px" : "640px";
+}
+
+function fillPreviewSelect() {
+  el.previewWho.innerHTML = state.recipients.map((r, i) => `<option value="${i}">${esc(r.nome)} (${esc(r.email)})</option>`).join("");
+}
+
+/* ---------- Diagnóstico do Sistema ---------- */
+async function checkSystemHealth() {
+  try {
+    const h = await api.getHealth();
+    state.systemStatus = h;
+    
+    const sheetsOk = h.services.google_sheets.configured;
+    const resendOk = h.services.resend.configured;
+    const sheetUrl = h.services.google_sheets.spreadsheet_url;
+    
+    // Atualiza botões da planilha se disponíveis
+    if (sheetUrl) {
+      el.openSheetTopBtn.href = sheetUrl;
+      el.openSheetTopBtn.style.display = "inline-flex";
+      el.openSheetToolbarBtn.href = sheetUrl;
+      el.openSheetToolbarBtn.style.display = "inline-flex";
+    }
+
+    if (sheetsOk && resendOk) {
+      el.statusPill.className = "status-pill online";
+      el.statusLabel.textContent = "Conectado";
+      el.addDestNotice.textContent = "Destinatários e empresas são sincronizados diretamente na sua planilha oficial do Google Sheets.";
+    } else {
+      el.statusPill.className = "status-pill demo";
+      el.statusLabel.textContent = "Modo Demonstração";
+      el.addDestNotice.textContent = "Modo demonstração ativo: novos destinatários entram na lista da sessão atual.";
+    }
+  } catch (e) {
+    el.statusPill.className = "status-pill offline";
+    el.statusLabel.textContent = "Backend Offline";
+  }
+}
+
+function openDiagModal() {
+  const h = state.systemStatus;
+  if (!h) {
+    el.diagList.innerHTML = `<li class="diag-item"><span class="diag-label">Backend</span><span class="diag-badge err">Offline</span></li>`;
+    el.diagModal.showModal();
+    return;
+  }
+  const gs = h.services.google_sheets;
+  const res = h.services.resend;
+  const tpl = h.services.template;
+
+  el.diagList.innerHTML = `
+    <li class="diag-item">
+      <div>
+        <div class="diag-label">Servidor Backend (FastAPI)</div>
+        <div class="diag-sub">Versão ${h.version} • Ativo em ${API_BASE}</div>
+      </div>
+      <span class="diag-badge ok">Online</span>
+    </li>
+    <li class="diag-item">
+      <div>
+        <div class="diag-label">Google Sheets</div>
+        <div class="diag-sub">${gs.credentials_found ? `Credenciais OK (${gs.sheet_name})` : "Arquivo credentials.json não encontrado"}${gs.spreadsheet_url ? ` • <a href="${gs.spreadsheet_url}" target="_blank" style="color:var(--orange);">Abrir Planilha ↗</a>` : ""}</div>
+      </div>
+      <span class="diag-badge ${gs.configured ? 'ok' : 'warn'}">${gs.configured ? 'Conectado' : 'Demonstração'}</span>
+    </li>
+    <li class="diag-item">
+      <div>
+        <div class="diag-label">Resend API</div>
+        <div class="diag-sub">Remetente: ${esc(res.from_email)}</div>
+      </div>
+      <span class="diag-badge ${res.configured ? 'ok' : 'warn'}">${res.configured ? 'Pronto' : 'Chave Pendente'}</span>
+    </li>
+    <li class="diag-item">
+      <div>
+        <div class="diag-label">Template & Layout</div>
+        <div class="diag-sub">${tpl.type} carregado com sucesso</div>
+      </div>
+      <span class="diag-badge ok">Carregado</span>
+    </li>
+  `;
+  el.diagModal.showModal();
+}
+
+/* ---------- Carga de Dados ---------- */
+function normalize(list) {
+  return list.map((d) => ({
+    row: d.row,
+    nome: d.nome || "",
+    email: d.email,
+    empresa: d.empresa || "",
+    email_empresa: d.email_empresa || "",
+    status: d.status || "pendente",
+    data_envio: d.data_envio || "",
+    sim: false,
+    erro: "",
+  }));
+}
+
+async function load() {
+  el.headline.textContent = "Carregando destinatários…";
+  el.subline.textContent = "";
+  await checkSystemHealth();
+  try {
+    const raw = await api.listRecipients();
+    state.recipients = normalize(raw);
+  } catch (e) {
+    el.headline.textContent = "Não foi possível carregar a lista.";
+    el.tbody.innerHTML = `<tr><td colspan="6"><div style="text-align:center;padding:36px;color:var(--muted);"><strong style="display:block;color:var(--red);margin-bottom:6px;">Falha de comunicação com o servidor</strong>${esc(e.message)}<br><button class="link" type="button" id="retryBtn" style="margin-top:12px;">Tentar novamente</button></div></td></tr>`;
+    el.pager.innerHTML = ""; el.legend.innerHTML = ""; el.waffle.innerHTML = "";
+    $("retryBtn")?.addEventListener("click", load);
+    return;
+  }
+  buildWaffle();
+  fillPreviewSelect();
+  state.page = 1;
+  renderAll();
+  if (state.activeTab === "preview") renderPreview();
+}
+
+/* ---------- Event Listeners ---------- */
+document.querySelectorAll('input[name="mode"]').forEach((i) => i.addEventListener("change", () => { state.mode = i.value; renderPanel(); }));
+el.interval.addEventListener("input", renderPanel);
+el.runBtn.addEventListener("click", () => requestRun(pendingList()));
+el.stopBtn.addEventListener("click", () => { state.stop = true; el.stopBtn.textContent = "Interrompendo…"; if (state.wake) state.wake(); });
+el.confirmNo.addEventListener("click", () => el.confirm.close());
+el.confirmYes.addEventListener("click", () => { const t = el.confirm._targets; el.confirm.close(); run(t); });
+el.refreshBtn.addEventListener("click", () => { showToast("Sincronizando com a planilha...", "warn"); load(); });
+el.diagBtn.addEventListener("click", openDiagModal);
+el.diagClose.addEventListener("click", () => el.diagModal.close());
+
+el.clearLogsBtn.addEventListener("click", resetLog);
+el.copyLogsBtn.addEventListener("click", () => {
+  const texts = Array.from(el.log.querySelectorAll("li")).map((l) => l.innerText).join("\n");
+  navigator.clipboard.writeText(texts).then(() => showToast("Logs copiados para a área de transferência!"));
+});
+
+el.legend.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  state.filter = state.filter === b.dataset.f ? "todos" : b.dataset.f;
+  state.page = 1; renderHero(); renderTable();
+});
+el.search.addEventListener("input", () => { state.query = el.search.value; state.page = 1; renderTable(); });
+el.tbody.addEventListener("click", (e) => {
+  if (e.target.closest("[data-clear]")) { state.query = ""; state.filter = "todos"; el.search.value = ""; state.page = 1; renderHero(); renderTable(); return; }
+  const b = e.target.closest("[data-send]"); if (!b) return;
+  const r = state.recipients.find((x) => x.row === +b.dataset.send);
+  if (r) requestRun([r]);
+});
+el.pager.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-page]"); if (!b || b.disabled) return;
+  state.page = +b.dataset.page; renderTable();
+});
+el.waffle.addEventListener("click", (e) => {
+  const c = e.target.closest(".cell"); if (!c || c.dataset.i === undefined) return;
+  const r = state.recipients[+c.dataset.i];
+  state.query = r.email; state.filter = "todos"; state.page = 1; el.search.value = r.email;
+  switchTab("recipients"); renderHero(); renderTable();
+  el.tabRecipients.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+});
+
+/* Eventos das Abas */
+el.tabBtnRecipients.addEventListener("click", () => switchTab("recipients"));
+el.tabBtnAdd.addEventListener("click", () => switchTab("add"));
+el.tabBtnBuilder.addEventListener("click", () => switchTab("builder"));
+el.tabBtnTemplate.addEventListener("click", () => switchTab("template"));
+el.tabBtnPreview.addEventListener("click", () => switchTab("preview"));
+
+/* Formulário de Adição */
+el.addForm.addEventListener("submit", handleAddRecipient);
+
+/* Construtor de Layout */
+el.saveLayoutBtn.addEventListener("click", handleSaveLayout);
+el.resetLayoutBtn.addEventListener("click", handleResetLayout);
+el.btnBuilderDesk.addEventListener("click", () => {
+  state.builderWidth = "desktop";
+  el.btnBuilderDesk.setAttribute("aria-pressed", "true");
+  el.btnBuilderMob.setAttribute("aria-pressed", "false");
+  renderBuilderPreview();
+});
+el.btnBuilderMob.addEventListener("click", () => {
+  state.builderWidth = "mobile";
+  el.btnBuilderMob.setAttribute("aria-pressed", "true");
+  el.btnBuilderDesk.setAttribute("aria-pressed", "false");
+  renderBuilderPreview();
+});
+
+// Paleta de Adicionar Bloco
+document.querySelectorAll(".btn-palette").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const type = btn.dataset.addType;
+    const def = BLOCK_DEFINITIONS[type];
+    if (!def) return;
+    const newBlock = def.defaults();
+    newBlock.id = "block_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+    state.blocks.push(newBlock);
+    renderCanvas();
+    renderBuilderPreview();
+    showToast(`✓ Bloco "${newBlock.name}" adicionado ao layout!`);
+  });
+});
+
+/* Formulário do Template */
+el.templateForm.addEventListener("submit", handleSaveTemplate);
+el.resetTplBtn.addEventListener("click", handleResetTemplate);
+el.livePreviewRefreshBtn.addEventListener("click", renderLiveEditorPreview);
+
+/* Prévia Oficial */
+el.previewWho.addEventListener("change", renderPreview);
+el.refreshPreviewBtn.addEventListener("click", renderPreview);
+document.querySelectorAll(".seg2 button[data-w]").forEach((b) => b.addEventListener("click", () => {
+  state.previewWidth = b.dataset.w;
+  document.querySelectorAll(".seg2 button[data-w]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  renderPreview();
+}));
+
+/* ---------- Inicialização ---------- */
+el.subject.value = DEFAULT_SUBJECT;
+resetLog();
+renderPanel();
+load();
+})();
+</script>
+</body>
+</html>
