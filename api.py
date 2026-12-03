@@ -106,13 +106,18 @@ from sheets_client import (  # noqa: E402
     MSG_ESTRUTURA_INVALIDA,
     TAB_DESTINATARIOS,
     TAB_ENVIADOS,
+    _extract_spreadsheet_id,
     add_recipient,
     get_recipients,
     get_sent_history,
+    get_service_account_email,
+    get_spreadsheet_info,
     mark_as_sent,
     record_sent_email,
     resubscribe_recipient,
+    setup_spreadsheet_structure,
     unsubscribe_recipient,
+    update_recipient,
     validate_spreadsheet_structure,
 )
 
@@ -648,7 +653,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
 
@@ -757,6 +762,44 @@ class UnsubscribePayload(BaseModel):
     token: Optional[str] = Field(None, description="Token de segurança HMAC")
 
 
+class ConnectSheetRequest(BaseModel):
+    spreadsheet: str = Field(..., min_length=5, max_length=500, description="URL ou ID da planilha do Google Sheets")
+    auto_setup: bool = Field(False, description="Se True, cria automaticamente as abas e cabeçalhos faltantes após conectar")
+
+    @field_validator("spreadsheet")
+    @classmethod
+    def validate_spreadsheet_ref(cls, v: str) -> str:
+        if "\r" in v or "\n" in v:
+            raise ValueError("A URL ou ID da planilha não pode conter quebras de linha.")
+        clean_id = _extract_spreadsheet_id(v)
+        if not re.match(r"^[a-zA-Z0-9-_]{10,120}$", clean_id):
+            raise ValueError(
+                "URL ou ID da planilha inválido. Cole o link completo do Google Sheets ou o ID alfanumérico da planilha."
+            )
+        return clean_id
+
+
+def _update_env_var(key: str, value: str) -> None:
+    """Atualiza ou adiciona uma variável no arquivo .env preservando comentários e demais chaves."""
+    if "\r" in value or "\n" in value:
+        raise ValueError("Valor inválido para variável de ambiente.")
+    env_path = BASE_DIR / ".env"
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    pattern = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    updated = False
+    new_lines = []
+    for line in lines:
+        if pattern.match(line):
+            new_lines.append(f"{key}={value}")
+            updated = True
+        else:
+            new_lines.append(line)
+    if not updated:
+        new_lines.append(f"{key}={value}")
+    env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    os.environ[key] = value
+
+
 # ---------------------------------------------------------------------------
 # Tratamento global de exceções
 # ---------------------------------------------------------------------------
@@ -809,6 +852,171 @@ async def get_health():
         },
         "default_mode": "dry_run" if CONFIG["dry_run"] else "live",
     }
+
+
+@app.get("/api/sheets/info", tags=["Google Sheets"])
+async def sheets_info():
+    """
+    Retorna diagnóstico da conexão atual com o Google Sheets:
+    - E-mail da Service Account para compartilhamento.
+    - Título, URL, abas existentes e se a estrutura ('Destinatários' e 'Enviados') está configurada.
+    """
+    creds_file = BASE_DIR / CONFIG["credentials_path"]
+    if not creds_file.exists():
+        return {
+            "connected": False,
+            "valid": False,
+            "credentials_found": False,
+            "spreadsheet_id": CONFIG["spreadsheet_id"],
+            "spreadsheet_title": "",
+            "spreadsheet_url": f"https://docs.google.com/spreadsheets/d/{CONFIG['spreadsheet_id']}/edit" if CONFIG["spreadsheet_id"] else "",
+            "service_account_email": "",
+            "worksheets": [],
+            "missing": [TAB_DESTINATARIOS, TAB_ENVIADOS],
+            "error_message": "Arquivo credentials.json não encontrado na pasta do projeto.",
+        }
+
+    sa_email = get_service_account_email(str(creds_file))
+    try:
+        info = get_spreadsheet_info(str(creds_file), CONFIG["spreadsheet_id"])
+        info["credentials_found"] = True
+        return info
+    except (ValueError, PermissionError) as e:
+        return {
+            "connected": False,
+            "valid": False,
+            "credentials_found": True,
+            "spreadsheet_id": CONFIG["spreadsheet_id"],
+            "spreadsheet_title": "",
+            "spreadsheet_url": f"https://docs.google.com/spreadsheets/d/{CONFIG['spreadsheet_id']}/edit" if CONFIG["spreadsheet_id"] else "",
+            "service_account_email": sa_email,
+            "worksheets": [],
+            "missing": [TAB_DESTINATARIOS, TAB_ENVIADOS],
+            "error_message": str(e),
+        }
+    except Exception as e:
+        logger.error(f"Erro ao consultar informações da planilha: {e}")
+        return {
+            "connected": False,
+            "valid": False,
+            "credentials_found": True,
+            "spreadsheet_id": CONFIG["spreadsheet_id"],
+            "spreadsheet_title": "",
+            "spreadsheet_url": "",
+            "service_account_email": sa_email,
+            "worksheets": [],
+            "missing": [TAB_DESTINATARIOS, TAB_ENVIADOS],
+            "error_message": f"Erro ao consultar Google Sheets: {e}",
+        }
+
+
+@app.post("/api/sheets/connect", tags=["Google Sheets"])
+async def connect_existing_sheet(payload: ConnectSheetRequest):
+    """
+    Conecta uma planilha Google Sheets já existente ao projeto a partir da URL ou ID:
+    - Verifica se a Service Account tem acesso à planilha.
+    - Opcionalmente (auto_setup=True) já cria as abas 'Destinatários' e 'Enviados' com cabeçalhos.
+    - Atualiza CONFIG em memória e persiste SPREADSHEET_ID no .env.
+    """
+    creds_file = BASE_DIR / CONFIG["credentials_path"]
+    if not creds_file.exists():
+        raise HTTPException(
+            status_code=400,
+            detail="Arquivo credentials.json não encontrado na pasta do projeto.",
+        )
+
+    clean_id = payload.spreadsheet
+    try:
+        default_company_email = _extract_name_and_email(CONFIG["from_email"])[1]
+        if payload.auto_setup:
+            info = setup_spreadsheet_structure(str(creds_file), clean_id, default_company_email=default_company_email)
+        else:
+            info = get_spreadsheet_info(str(creds_file), clean_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except Exception as e:
+        logger.error(f"Falha ao conectar planilha {clean_id}: {e}")
+        raise HTTPException(status_code=502, detail=f"Não foi possível conectar à planilha: {e}")
+
+    # Atualiza em memória e persiste no .env
+    CONFIG["spreadsheet_id"] = clean_id
+    try:
+        _update_env_var("SPREADSHEET_ID", clean_id)
+    except Exception as e:
+        logger.warning(f"Planilha conectada em memória, mas não foi possível salvar no .env: {e}")
+
+    info["credentials_found"] = True
+    return {
+        "status": "ok",
+        "message": f"Planilha '{info.get('spreadsheet_title') or clean_id}' conectada com sucesso!",
+        **info,
+    }
+
+
+class SetupSheetRequest(BaseModel):
+    spreadsheet: Optional[str] = Field(None, max_length=500, description="URL ou ID opcional da planilha a configurar")
+
+    @field_validator("spreadsheet")
+    @classmethod
+    def validate_optional_spreadsheet_ref(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        if "\r" in v or "\n" in v:
+            raise ValueError("A URL ou ID da planilha não pode conter quebras de linha.")
+        clean_id = _extract_spreadsheet_id(v)
+        if not re.match(r"^[a-zA-Z0-9-_]{10,120}$", clean_id):
+            raise ValueError(
+                "URL ou ID da planilha inválido. Cole o link completo do Google Sheets ou o ID alfanumérico da planilha."
+            )
+        return clean_id
+
+
+@app.post("/api/sheets/setup", tags=["Google Sheets"])
+async def setup_connected_sheet(payload: Optional[SetupSheetRequest] = None):
+    """
+    Configura a planilha conectada (ou a informada no payload) para funcionar no projeto:
+    - Cria as abas fixas 'Destinatários' e 'Enviados' caso não existam.
+    - Insere os cabeçalhos padrão em abas vazias.
+    - Remove/migra eventual coluna antiga 'Data de Envio' da aba 'Destinatários'.
+    """
+    creds_file = BASE_DIR / CONFIG["credentials_path"]
+    if not creds_file.exists():
+        raise HTTPException(
+            status_code=400,
+            detail="Arquivo credentials.json não encontrado na pasta do projeto.",
+        )
+
+    target_id = payload.spreadsheet if (payload and payload.spreadsheet) else CONFIG["spreadsheet_id"]
+    if not target_id:
+        raise HTTPException(status_code=400, detail="Nenhuma planilha conectada para configurar.")
+
+    try:
+        default_company_email = _extract_name_and_email(CONFIG["from_email"])[1]
+        result = setup_spreadsheet_structure(str(creds_file), target_id, default_company_email=default_company_email)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except Exception as e:
+        logger.error(f"Erro ao configurar estrutura da planilha {target_id}: {e}")
+        raise HTTPException(status_code=502, detail=f"Falha ao configurar planilha: {e}")
+
+    if payload and payload.spreadsheet and payload.spreadsheet != CONFIG["spreadsheet_id"]:
+        CONFIG["spreadsheet_id"] = payload.spreadsheet
+        try:
+            _update_env_var("SPREADSHEET_ID", payload.spreadsheet)
+        except Exception:
+            pass
+
+    created = result.get("created_tabs", [])
+    msg = (
+        f"Planilha configurada! Abas criadas: {', '.join(created)}."
+        if created
+        else "Planilha verificada e configurada com todas as abas e cabeçalhos corretos!"
+    )
+    return {"status": "ok", "message": msg, "credentials_found": True, **result}
 
 
 @app.get("/api/recipients", response_model=RecipientsResponse, tags=["Destinatários"])
@@ -878,7 +1086,7 @@ async def create_recipient(payload: AddRecipientRequest):
     clean_name = payload.nome.strip()
     clean_email = str(payload.email).strip().lower()
     clean_empresa = (payload.empresa or "").strip()
-    clean_email_empresa = (payload.email_empresa or "").strip().lower()
+    clean_email_empresa = (payload.email_empresa or "").strip().lower() or _extract_name_and_email(CONFIG["from_email"])[1]
 
     if is_live_sheet:
         try:
@@ -917,12 +1125,66 @@ async def create_recipient(payload: AddRecipientRequest):
             "email": clean_email,
             "empresa": clean_empresa,
             "email_empresa": clean_email_empresa,
-            "status": "",
+            "status": "Pendente",
             "data_envio": "",
         }
         MOCK_RECIPIENTS.append(new_item)
         logger.info(f"Destinatário adicionado à lista demo (linha {next_row}): {clean_name} <{clean_email}>")
         return {"status": "ok", "recipient": new_item, "source": "demo"}
+
+
+class UpdateRecipientRequest(BaseModel):
+    nome: str = Field(..., min_length=2, max_length=150)
+    email: EmailStr
+    empresa: Optional[str] = Field("", max_length=150)
+    email_empresa: Optional[str] = Field("", max_length=254)
+    status: Optional[str] = Field("Pendente", max_length=40)
+
+
+@app.put("/api/recipients/{row}", tags=["Destinatários"])
+async def edit_recipient(row: int, payload: UpdateRecipientRequest):
+    """Edita as informações de um destinatário existente na linha especificada."""
+    if row < 2:
+        raise HTTPException(status_code=422, detail="A linha do destinatário deve ser >= 2.")
+
+    creds_file = BASE_DIR / CONFIG["credentials_path"]
+    is_live_sheet = creds_file.exists() and bool(CONFIG["spreadsheet_id"])
+
+    clean_name = payload.nome.strip()
+    clean_email = str(payload.email).strip().lower()
+    clean_empresa = (payload.empresa or "").strip()
+    clean_email_empresa = (payload.email_empresa or "").strip().lower() or _extract_name_and_email(CONFIG["from_email"])[1]
+    clean_status = (payload.status or "Pendente").strip() or "Pendente"
+
+    if is_live_sheet:
+        try:
+            updated = update_recipient(
+                str(creds_file),
+                CONFIG["spreadsheet_id"],
+                CONFIG["sheet_name"],
+                row=row,
+                nome=clean_name,
+                email=clean_email,
+                empresa=clean_empresa,
+                email_empresa=clean_email_empresa,
+                status=clean_status,
+            )
+            return {"status": "ok", "recipient": updated, "source": "sheets"}
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        except Exception as e:
+            logger.error(f"Erro ao editar destinatário na linha {row}: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=f"Falha ao atualizar na planilha: {e}")
+    else:
+        target = next((r for r in MOCK_RECIPIENTS if r["row"] == row), None)
+        if not target:
+            raise HTTPException(status_code=404, detail=f"Destinatário na linha {row} não encontrado.")
+        target["nome"] = clean_name
+        target["email"] = clean_email
+        target["empresa"] = clean_empresa
+        target["email_empresa"] = clean_email_empresa
+        target["status"] = clean_status
+        return {"status": "ok", "recipient": target, "source": "demo"}
 
 
 @app.post("/api/send", response_model=SendResponse, tags=["Envio"])
@@ -1387,4 +1649,8 @@ async def serve_index():
     index_file = BASE_DIR / "index.html"
     if not index_file.exists():
         raise HTTPException(status_code=404, detail="index.html não encontrado na pasta raiz.")
-    return FileResponse(str(index_file), media_type="text/html")
+    return FileResponse(
+        str(index_file),
+        media_type="text/html",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )

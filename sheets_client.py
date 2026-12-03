@@ -183,6 +183,202 @@ def validate_spreadsheet_structure(credentials_path: str, spreadsheet_id: str) -
     }
 
 
+def get_service_account_email(credentials_path: str) -> str:
+    """Lê o e-mail da Service Account a partir do arquivo JSON de credenciais."""
+    import json
+    try:
+        with open(credentials_path, encoding="utf-8") as f:
+            data = json.load(f)
+        return str(data.get("client_email", "")).strip()
+    except Exception:
+        return ""
+
+
+def get_spreadsheet_info(credentials_path: str, spreadsheet_id: str) -> dict:
+    """
+    Consulta metadados e diagnóstico estrutural da planilha conectada
+    (título, abas existentes, abas faltantes e e-mail da Service Account).
+    """
+    clean_id = _extract_spreadsheet_id(spreadsheet_id)
+    sa_email = get_service_account_email(credentials_path)
+    sheet_url = f"https://docs.google.com/spreadsheets/d/{clean_id}/edit" if clean_id else ""
+
+    if not clean_id:
+        return {
+            "connected": False,
+            "valid": False,
+            "spreadsheet_id": "",
+            "spreadsheet_title": "",
+            "spreadsheet_url": "",
+            "service_account_email": sa_email,
+            "worksheets": [],
+            "missing": [TAB_DESTINATARIOS, TAB_ENVIADOS],
+            "error_message": "Nenhum ID de planilha configurado.",
+        }
+
+    try:
+        client = _get_spreadsheet_client(credentials_path)
+        spreadsheet = client.open_by_key(clean_id)
+        worksheets = [ws.title for ws in spreadsheet.worksheets()]
+        missing = [t for t in (TAB_DESTINATARIOS, TAB_ENVIADOS) if t not in worksheets]
+        return {
+            "connected": True,
+            "valid": len(missing) == 0,
+            "spreadsheet_id": clean_id,
+            "spreadsheet_title": spreadsheet.title,
+            "spreadsheet_url": sheet_url,
+            "service_account_email": sa_email,
+            "worksheets": worksheets,
+            "missing": missing,
+            "error_message": MSG_ESTRUTURA_INVALIDA if missing else "",
+        }
+    except gspread.exceptions.SpreadsheetNotFound:
+        raise ValueError(
+            f"Planilha '{clean_id}' não encontrada. Verifique se o link/ID está correto "
+            + (f"e se foi compartilhada como Editor com '{sa_email}'." if sa_email else ".")
+        )
+    except gspread.exceptions.APIError as e:
+        msg = str(e)
+        if "403" in msg or "permission" in msg.lower():
+            raise PermissionError(
+                "Sem permissão para acessar esta planilha. "
+                + (f"Compartilhe-a como Editor com '{sa_email}'." if sa_email else "Verifique as permissões de compartilhamento.")
+            )
+        raise RuntimeError(f"Erro na API do Google Sheets: {e}")
+
+
+def setup_spreadsheet_structure(credentials_path: str, spreadsheet_id: str, default_company_email: str = "") -> dict:
+    """
+    Configura automaticamente uma planilha existente para funcionar no projeto:
+    - Cria a aba 'Destinatários' (com cabeçalhos padrão) se não existir.
+    - Cria a aba 'Enviados' (com cabeçalhos padrão) se não existir.
+    - Migra eventual coluna 'Data de Envio' antiga da aba 'Destinatários' para 'Enviados'.
+    """
+    clean_id = _extract_spreadsheet_id(spreadsheet_id)
+    sa_email = get_service_account_email(credentials_path)
+    sheet_url = f"https://docs.google.com/spreadsheets/d/{clean_id}/edit"
+
+    try:
+        client = _get_spreadsheet_client(credentials_path)
+        spreadsheet = client.open_by_key(clean_id)
+    except gspread.exceptions.SpreadsheetNotFound:
+        raise ValueError(
+            f"Planilha '{clean_id}' não encontrada. "
+            + (f"Compartilhe-a como Editor com '{sa_email}'." if sa_email else "")
+        )
+    except gspread.exceptions.APIError as e:
+        msg = str(e)
+        if "403" in msg or "permission" in msg.lower():
+            raise PermissionError(
+                "Sem permissão para editar esta planilha. "
+                + (f"Compartilhe-a como Editor com '{sa_email}'." if sa_email else "")
+            )
+        raise RuntimeError(f"Erro na API do Google Sheets: {e}")
+
+    worksheets = [ws.title for ws in spreadsheet.worksheets()]
+    created_tabs = []
+
+    if TAB_DESTINATARIOS not in worksheets:
+        ws_dest = spreadsheet.add_worksheet(title=TAB_DESTINATARIOS, rows=1000, cols=10)
+        created_tabs.append(TAB_DESTINATARIOS)
+    else:
+        ws_dest = spreadsheet.worksheet(TAB_DESTINATARIOS)
+    _ensure_headers(ws_dest, DEFAULT_DESTINATARIOS_HEADERS)
+
+    # Se 'Destinatários' estiver vazia (só cabeçalho), importa contatos de outra aba existente
+    imported_rows = 0
+    if len(ws_dest.get_all_values()) <= 1:
+        imported_rows = _import_from_existing_tab(spreadsheet, ws_dest, default_company_email=default_company_email)
+
+    if TAB_ENVIADOS not in worksheets:
+        ws_env = spreadsheet.add_worksheet(title=TAB_ENVIADOS, rows=1000, cols=10)
+        created_tabs.append(TAB_ENVIADOS)
+    else:
+        ws_env = spreadsheet.worksheet(TAB_ENVIADOS)
+    _ensure_headers(ws_env, DEFAULT_ENVIADOS_HEADERS)
+
+    migrated = _migrate_data_envio_column(ws_dest, ws_env)
+    updated_worksheets = [ws.title for ws in spreadsheet.worksheets()]
+
+    logger.info(
+        f"Planilha '{spreadsheet.title}' ({clean_id}) configurada. "
+        f"Abas criadas: {created_tabs}. Importados: {imported_rows}. Migrados: {migrated}."
+    )
+
+    return {
+        "valid": True,
+        "connected": True,
+        "spreadsheet_id": clean_id,
+        "spreadsheet_title": spreadsheet.title,
+        "spreadsheet_url": sheet_url,
+        "service_account_email": sa_email,
+        "created_tabs": created_tabs,
+        "imported_rows": imported_rows,
+        "migrated_rows": migrated,
+        "worksheets": updated_worksheets,
+        "missing": [],
+    }
+
+
+def _import_from_existing_tab(spreadsheet, ws_dest, default_company_email: str = "") -> int:
+    """
+    Importa automaticamente contatos de outra aba existente (ex: 'Página1', 'Sheet1')
+    quando a aba 'Destinatários' ainda está vazia, transferindo o máximo de informações
+    possível e aplicando 'Pendente' como status padrão e o e-mail do .env como padrão da empresa.
+    """
+    for ws in spreadsheet.worksheets():
+        if ws.title in (TAB_DESTINATARIOS, TAB_ENVIADOS):
+            continue
+        values = ws.get_all_values()
+        if not values or len(values) < 2:
+            continue
+
+        header = values[0]
+        col_map = {}
+        for idx, col_name in enumerate(header):
+            norm = _normalize_key(col_name)
+            if norm in ("nome", "name", "destinatario", "contato", "responsavel", "pessoa", "professor", "coordenador", "diretor", "cliente", "lead", "fullname", "nomecompleto"):
+                col_map["nome"] = idx
+            elif norm in ("email", "emaildestinatario", "mail", "correio"):
+                col_map["email"] = idx
+            elif norm in ("nomedaempresa", "empresa", "escola", "instituicao", "company", "organizacao", "colegio", "unidade", "entidade"):
+                col_map["empresa"] = idx
+            elif norm in ("emaildaempresa", "emailempresa", "companyemail", "emailcorporativo", "emailinstitucional"):
+                col_map["email_empresa"] = idx
+            elif norm in ("status", "situacao", "estado"):
+                col_map["status"] = idx
+
+        rows_to_add = []
+        for row in values[1:]:
+            email = ""
+            if "email" in col_map and col_map["email"] < len(row):
+                email = row[col_map["email"]].strip()
+            else:
+                email = next((c.strip() for c in row if "@" in c and "." in c), "")
+
+            if not email or "@" not in email:
+                continue
+
+            nome = row[col_map["nome"]].strip() if "nome" in col_map and col_map["nome"] < len(row) else ""
+            if not nome:
+                # Fallback: primeira coluna de texto não vazia que não seja e-mail nem URL
+                nome = next((c.strip() for c in row if c.strip() and "@" not in c and not c.strip().lower().startswith("http")), "")
+            empresa = row[col_map["empresa"]].strip() if "empresa" in col_map and col_map["empresa"] < len(row) else ""
+            email_emp = row[col_map["email_empresa"]].strip() if "email_empresa" in col_map and col_map["email_empresa"] < len(row) else ""
+            if not email_emp:
+                email_emp = default_company_email.strip()
+            status = row[col_map["status"]].strip() if "status" in col_map and col_map["status"] < len(row) else ""
+            if not status:
+                status = "Pendente"
+            rows_to_add.append([nome, email, empresa, email_emp, status])
+
+        if rows_to_add:
+            ws_dest.append_rows(rows_to_add)
+            logger.info(f"{len(rows_to_add)} contato(s) importado(s) da aba '{ws.title}' para '{TAB_DESTINATARIOS}'.")
+            return len(rows_to_add)
+    return 0
+
+
 def _normalize_key(key: str) -> str:
     """Normaliza nomes de colunas removendo acentos, espaços e caracteres especiais."""
     import unicodedata
@@ -487,6 +683,8 @@ def add_recipient(
         row_data[col_indices["empresa"] - 1] = empresa.strip()
     if "email_empresa" in col_indices and col_indices["email_empresa"] - 1 < num_cols:
         row_data[col_indices["email_empresa"] - 1] = email_empresa.strip()
+    if "status" in col_indices and col_indices["status"] - 1 < num_cols:
+        row_data[col_indices["status"] - 1] = "Pendente"
 
     worksheet.append_row(row_data)
     logger.info(
@@ -499,6 +697,47 @@ def add_recipient(
         "email": email.strip(),
         "empresa": empresa.strip(),
         "email_empresa": email_empresa.strip(),
-        "status": "",
+        "status": "Pendente",
+        "data_envio": "",
+    }
+
+
+def update_recipient(
+    credentials_path: str,
+    spreadsheet_id: str,
+    sheet_name: str = TAB_DESTINATARIOS,
+    row: int = 2,
+    nome: str = "",
+    email: str = "",
+    empresa: str = "",
+    email_empresa: str = "",
+    status: str = "Pendente",
+) -> dict:
+    """Atualiza os dados de um destinatário existente na linha `row` da aba 'Destinatários'."""
+    if row < 2:
+        raise ValueError("A linha do destinatário deve ser >= 2.")
+    worksheet = _get_worksheet(credentials_path, spreadsheet_id, sheet_name)
+    col_indices = _get_col_indices(worksheet, DEFAULT_DESTINATARIOS_HEADERS)
+
+    try:
+        worksheet.update_cell(row, col_indices["nome"], nome.strip())
+        worksheet.update_cell(row, col_indices["email"], email.strip())
+        if "empresa" in col_indices:
+            worksheet.update_cell(row, col_indices["empresa"], empresa.strip())
+        if "email_empresa" in col_indices:
+            worksheet.update_cell(row, col_indices["email_empresa"], email_empresa.strip())
+        if "status" in col_indices:
+            worksheet.update_cell(row, col_indices["status"], status.strip() or "Pendente")
+    except gspread.exceptions.APIError as e:
+        raise RuntimeError(f"Falha ao atualizar destinatário na linha {row}: {e}")
+
+    logger.info(f"Destinatário atualizado na aba '{sheet_name}' (linha {row}): {nome} <{email}>")
+    return {
+        "row": row,
+        "nome": nome.strip(),
+        "email": email.strip(),
+        "empresa": empresa.strip(),
+        "email_empresa": email_empresa.strip(),
+        "status": status.strip() or "Pendente",
         "data_envio": "",
     }

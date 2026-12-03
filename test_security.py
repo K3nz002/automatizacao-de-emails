@@ -83,12 +83,91 @@ def mock_sheets_api():
                 return True
         return False
 
+    def fake_validate_structure(creds, sheet_id):
+        return {
+            "valid": True,
+            "missing": [],
+            "error_message": "",
+            "worksheets": ["Destinatários", "Enviados"],
+            "spreadsheet_url": f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit",
+        }
+
+    sent_history = [
+        {
+            "row": 2,
+            "nome": "Bruno Ribeiro",
+            "email": "bruno.ribeiro@lourenco-filho.example.br",
+            "empresa": "Colégio Lourenço",
+            "email_empresa": "direcao@lourenco-filho.example.br",
+            "assunto": "Teste",
+            "data_envio": "2026-11-10 14:15:24",
+            "hash_mensagem": "old_hash",
+            "status": "Enviado",
+        }
+    ]
+
+    def fake_get_sent_history(*args, **kwargs):
+        return list(sent_history)
+
+    def fake_record_sent_email(*args, **kwargs):
+        return {"status": "Enviado"}
+
+    def fake_get_sa_email(*args, **kwargs):
+        return "automacao-email-politize@test.iam.gserviceaccount.com"
+
+    def fake_get_spreadsheet_info(creds, sheet_id):
+        return {
+            "connected": True,
+            "valid": False,
+            "spreadsheet_id": sheet_id,
+            "spreadsheet_title": "Planilha Existente Escola",
+            "spreadsheet_url": f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit",
+            "service_account_email": "automacao-email-politize@test.iam.gserviceaccount.com",
+            "worksheets": ["Página1"],
+            "missing": ["Destinatários", "Enviados"],
+            "error_message": "",
+        }
+
+    def fake_setup_spreadsheet(creds, sheet_id, default_company_email=""):
+        return {
+            "valid": True,
+            "connected": True,
+            "spreadsheet_id": sheet_id,
+            "spreadsheet_title": "Planilha Existente Escola",
+            "spreadsheet_url": f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit",
+            "service_account_email": "automacao-email-politize@test.iam.gserviceaccount.com",
+            "created_tabs": ["Destinatários", "Enviados"],
+            "imported_rows": 0,
+            "migrated_rows": 0,
+            "worksheets": ["Página1", "Destinatários", "Enviados"],
+            "missing": [],
+        }
+
+    def fake_update_recipient(creds, sheet_id, sheet_name, row, nome, email, empresa="", email_empresa="", status="Pendente"):
+        for r in sheet_data:
+            if r["row"] == row:
+                r["nome"] = nome
+                r["email"] = email
+                r["empresa"] = empresa
+                r["email_empresa"] = email_empresa
+                r["status"] = status
+                return r
+        return {"row": row, "nome": nome, "email": email, "empresa": empresa, "email_empresa": email_empresa, "status": status, "data_envio": ""}
+
     with (
         patch("api.get_recipients", side_effect=fake_get_recipients),
         patch("api.add_recipient", side_effect=fake_add_recipient),
         patch("api.mark_as_sent", side_effect=fake_mark_as_sent),
         patch("api.unsubscribe_recipient", side_effect=fake_unsubscribe_recipient),
         patch("api.resubscribe_recipient", side_effect=fake_resubscribe_recipient),
+        patch("api.validate_spreadsheet_structure", side_effect=fake_validate_structure),
+        patch("api.get_sent_history", side_effect=fake_get_sent_history),
+        patch("api.record_sent_email", side_effect=fake_record_sent_email),
+        patch("api.get_service_account_email", side_effect=fake_get_sa_email),
+        patch("api.get_spreadsheet_info", side_effect=fake_get_spreadsheet_info),
+        patch("api.setup_spreadsheet_structure", side_effect=fake_setup_spreadsheet),
+        patch("api.update_recipient", side_effect=fake_update_recipient),
+        patch("api._update_env_var", return_value=None),
     ):
         yield
 
@@ -564,5 +643,73 @@ class TestBlockLayoutBuilder:
         assert r.status_code == 200
         assert "Mariana" in r.text
         assert "/api/unsubscribe" in r.text
+
+
+# ===========================================================================
+# 13. TESTES DE CONEXÃO E CONFIGURAÇÃO DE PLANILHA EXISTENTE PELO FRONT-END
+# ===========================================================================
+class TestSpreadsheetConnectAndSetup:
+    """Valida conexão com planilha existente, configuração de abas e prevenção de injeção."""
+
+    def test_info_planilha_retorna_service_account(self, client):
+        r = client.get("/api/sheets/info")
+        assert r.status_code == 200
+        data = r.json()
+        assert "service_account_email" in data
+        assert "@" in data["service_account_email"]
+        assert "worksheets" in data
+
+    def test_conectar_planilha_existente_via_url(self, client):
+        from api import CONFIG
+        orig_id = CONFIG["spreadsheet_id"]
+        try:
+            url = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz1234567890/edit#gid=0"
+            r = client.post("/api/sheets/connect", json={"spreadsheet": url, "auto_setup": False})
+            assert r.status_code == 200
+            data = r.json()
+            assert data["status"] == "ok"
+            assert data["spreadsheet_id"] == "1AbCdEfGhIjKlMnOpQrStUvWxYz1234567890"
+            assert data["valid"] is False
+            assert "Destinatários" in data["missing"]
+        finally:
+            CONFIG["spreadsheet_id"] = orig_id
+
+    def test_configurar_planilha_cria_abas_automaticamente(self, client):
+        r = client.post("/api/sheets/setup", json={})
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == "ok"
+        assert data["valid"] is True
+        assert "Destinatários" in data["worksheets"]
+        assert "Enviados" in data["worksheets"]
+
+    def test_rejeita_id_planilha_com_crlf_ou_invalido(self, client):
+        r_crlf = client.post("/api/sheets/connect", json={"spreadsheet": "1AbCdEfGhIjKlMnOpQr\nINJECT=true"})
+        assert r_crlf.status_code == 422
+
+        r_bad = client.post("/api/sheets/connect", json={"spreadsheet": "../../etc/passwd"})
+        assert r_bad.status_code == 422
+
+    def test_editar_destinatario_pelo_frontend(self, client):
+        r = client.put("/api/recipients/2", json={
+            "nome": "Ana Luiza Editada",
+            "email": "ana.editada@escola-darcy.example.br",
+            "empresa": "Escola Nova",
+            "email_empresa": "",
+            "status": "Pendente",
+        })
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == "ok"
+        assert data["recipient"]["nome"] == "Ana Luiza Editada"
+        assert "@" in data["recipient"]["email_empresa"]
+
+    def test_editar_destinatario_rejeita_linha_invalida(self, client):
+        r = client.put("/api/recipients/1", json={
+            "nome": "Teste",
+            "email": "teste@escola.com.br",
+        })
+        assert r.status_code == 422
+
 
 
